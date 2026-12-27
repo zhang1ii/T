@@ -1,0 +1,56 @@
+# 漂流小镇 · MANA
+
+从仓库下载后，用 Godot 4.8 导入 project.godot，等待素材导入完成后按 F5。本机完整版也可以双击「开始试玩」。如果已在玛纳码头靠岸，按 **W** 走过跳板就能上岛。首次出海时，正前方有一座长满椰树的小岛，右手边远处有座红白相间的灯塔。
+
+## 第一次靠岸
+
+在船舵旁按 **E**，双手握住舵轮后按 **空格**，船会自动开往玛纳码头。也可以自己开，接近泊位时按 **E** 靠岸。等跳板放下，沿着木栈桥往前走。
+
+- **MANA · 玛纳码头**　左手边是西娜的杂货铺，右边是修船棚。从两栋房子中间穿过去，沿木板路进村再向右绕到沙滩。红色独木舟旁有一张面朝大海的长椅，回程可以走修船棚后面的栈桥。
+- **KORO · 科罗岛**　灯塔下可以遇见马努。黄昏时从海上拍下亮灯的塔，带给他看看。
+- **ONO · 奥诺浅滩**　躺椅面对外海，等一会儿，留意跃出水面的海豚。
+
+靠近人物，看向对方按 **E** 打招呼。听到短促的语气声后，中文字幕会自行往下接，也可以按 **E** 略过一句，或转身走开。随时可以出海。岛上的民居暂时不能入内，远处的岛群可绕行，暂时无法登陆。驶出近海后，Tab 海图自动切换到外海视图，可选择返航港口。
+
+## 操作
+
+| 场景 | 按键 |
+| --- | --- |
+| 甲板和岸上 | WASD 或方向键走动，鼠标环顾，按住右键望远，C 蹲下或站起。E 与视线所指的人或物互动。 |
+| 休息 | 在船上按空格坐到船尾。在岸上看向长椅或躺椅按 E 坐下。E 或空格起身。R 回到自己的船上。 |
+| 驾驶 | 在舵旁按 E 掌舵或解缆。W 和 S 前进、倒船，A 和 D 转向，普通航速 13 米/秒，Shift 加速至 23 米/秒。靠近泊位按 E 靠泊。X 停船离舵。 |
+| 海图 | Tab 展开或收起纸质海图。点图案或地名标记目的地，也可以按 1、2、3 选地点。掌舵时点选会直接领航。在船上展开海图，指向目的地按空格也能出发。 |
+| 领航 | 掌舵时按空格开启或关闭领航。手动转向、给油也会接管驾驶。 |
+| 相机 | Q 举起或收起，滚轮变焦，左键或空格拍照。拍摄时船会停下。 |
+| 相册 | J 查看或收起。A、D 或滚轮翻看，左键或 E 挑选一张亮灯的照片。 |
+| 观景 | T 切换晴天与黄昏。L 风灯。V 稳定视角。P 定格海上动态。I 远景岛屿。F2 隐藏提示。 |
+| 游戏 | F 全屏，M 静音，H 查看操作，Esc 返回或暂停。退出请在暂停时选「离开游戏」。 |
+
+## 存档和照片
+
+自动保存在 `%APPDATA%\Godot\app_userdata\Driftown • First Drift\white_sail\`。下次从最后一次停靠的地方继续。游戏内显示最近 24 张，优先保留已选的灯塔照片和父女合影。之前的 JPG 仍留在本地文件夹。
+
+## 工程与素材
+
+仓库包含运行所需的 assets。下文提及的 Blender 源文件、原版记录和原始素材库仅保留在本地，重新制作模型需要这些文件。
+
+用 Godot 4.8 打开 `project.godot`，按 F5 运行。`ocean.gd` 在运行时装配海面、船和人物。单独打开 `sea.tscn` 时编辑视口是空的。
+
+- `pilot.gd` 负责航线、驾驶、步行边界和沙地高度。`body.gd` 控制四肢、步态、握舵、推油门和拿海图的姿势。
+- `voyage.gd` 负责互动、语气声和故事。`diary.gd` 负责存档和相册。
+- `field_kit.gd` 和 `paper_chart.gd` 负责纸张、地图、航点和翻看相片。`logbook.gd` 绘制字幕、取景器和按键提示。
+- `port_art.gd` 装配三个码头、仪表和灯塔。`residents.gd`、`terns.gd` 和 `dolphins.gd` 控制人物、海鸟和海豚。
+- `island.gd` 负责分区摆放植物、岩石与道具。`island_surface.gdshader` 混合干湿沙、草地与山岩。`foliage.gdshader` 和 `veranda.gdshader` 控制叶片、布料、墙面和屋顶。`reflections.gd` 通过独立视口渲染岸边倒影。
+- 岛上的材质和模型来自 [Poly Haven 的 CC0 素材库](https://polyhaven.com/license)，[素材清单](美术源文件/素材来源.md) 列出了 10 套材质和 17 组模型的原作者与链接。源模型库为 `美术源文件/IslandLibrary.blend`。游戏离线运行。
+- `美术源文件` 中可编辑的 Blender 工程包括人物与服装 Deckhand、岛屿与码头 Mana、居民 Residents、船舵与泊位 Piers、木筏 Raft 和海豚 Tursiops。Godot 使用 `assets` 下的 GLB 和运行时材质。海面波浪由 `water.gdshader` 计算，天空与倒影共用 `light.gdshaderinc`。
+- `开发工具` 内有模型生成脚本、沙地脚步声合成脚本与场景测试。旧版素材和脚本在 `开发工具/原版记录`，部分 Blender 脚本仍需读取这些源文件。
+- 环境音、动作音效和人物语气声使用 Sound 生成并剪辑。船铃由金属振动模型合成。角色的头部和手部基于 [MakeHuman / MPFB 的 CC0 人体资源](https://github.com/makehumancommunity/mpfb2/blob/master/LICENSE.md) 调整。
+- 以下天空与材质来自 [Poly Haven 的 CC0 素材库](https://polyhaven.com/license)。
+
+| 资源 | 作者 |
+| --- | --- |
+| [Kloofendal 48d Partly Cloudy](https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky) | Greg Zaal、Jarod Guest |
+| [Kloppenheim 06](https://polyhaven.com/a/kloppenheim_06_puresky) | Greg Zaal、Jarod Guest |
+| [Rough Wood](https://polyhaven.com/a/rough_wood) | Rob Tuytel |
+| [Wood Table Worn](https://polyhaven.com/a/wood_table_worn) | Dimitrios Savva、Rico Cilliers |
+| [Rusty Metal 04](https://polyhaven.com/a/rusty_metal_04) | Amal Kumar |

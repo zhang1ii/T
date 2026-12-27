@@ -1,0 +1,10 @@
+.godot/
+*.lnk
+*.exe
+*.pck
+*.blend*
+__pycache__/
+开发工具/原版记录/
+美术源文件/素材库/
+.env
+*.log
