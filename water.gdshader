@@ -8,6 +8,14 @@ uniform bool land=true;
 uniform sampler2D port_view : source_color,repeat_disable,filter_linear;
 uniform bool show_port=false;
 uniform vec2 hull;
+uniform vec2 sea_center;
+uniform bool surfing=false;
+// Start XZ, then unit vector down the line. Age, drift, board height, wake strength.
+uniform vec4 surf_line;
+uniform vec4 surf_state;
+uniform vec2 board_bow;
+uniform vec4 board_trail[14];
+varying vec2 breaker;
 uniform vec2 bow=vec2(0.,-1.);
 uniform float throttle;
 uniform vec2 launch;
@@ -37,7 +45,7 @@ void vertex(){
   vec2 heading=w.xy;
   float k=w.z;
   float a=w.w*(1.-smoothstep(80.,290.,range*k));
-  float theta=k*dot(q+hull,heading)+smoothstep(6.,35.,range)*1.61*sin(dot(q+hull,heading.yx*vec2(-.171,.183))+.21*clock+float(i))-motion[i].x*clock+motion[i].y;
+  float theta=k*dot(q+sea_center,heading)+smoothstep(6.,35.,range)*1.61*sin(dot(q+sea_center,heading.yx*vec2(-.171,.183))+.21*clock+float(i))-motion[i].x*clock+motion[i].y;
   float h=a*sin(theta);
   float c=a*cos(theta);
   shift.xz+=.61*c*heading;
@@ -46,12 +54,36 @@ void vertex(){
   crest+=h*k;
  }
  VERTEX+=shift;
- if(range<4.){
+ breaker=vec2(0.);
+ if(surfing){
+  // Height and tangent of the moving break, matched by surf_run.gd.
+  vec2 wp=VERTEX.xz+sea_center-surf_line.xy;
+  vec2 path=surf_line.zw;
+  vec2 side=vec2(-path.y,path.x);
+  float s=dot(wp,path);
+  float t=surf_state.x;
+  float a=.087*s-.47*t;
+  float b=.177*s+.21*t;
+  float u=dot(wp,side)-surf_state.y-.72*sin(a)-.26*sin(b);
+  float offset=u-4.43;
+  float k=offset<0.?3.91:7.62;
+  float peak=3.54+.43*sin(.105*s-.69*t)+.23*sin(.258*s-.42*t);
+  float span=exp(-offset*offset/(k*k));
+  float lip=peak*span;
+  float trough=.24*exp(-.069*(u+3.35)*(u+3.35));
+  float along_slope=span*(.04515*cos(.105*s-.69*t)+.05934*cos(.258*s-.42*t));
+  float across_slope=-2.*offset*lip/(k*k)+.138*trough*(u+3.35);
+  along_slope-=across_slope*(.06264*cos(a)+.04602*cos(b));
+  float zone=(1.-smoothstep(46.,86.,range));
+  VERTEX.y+=(lip-trough)*zone;
+  slope+=(path*along_slope+side*across_slope)*zone;
+  breaker=vec2(offset,zone*span);
+ }else if(range<4.){
   float limit=raft_plane.w-dot(raft_plane.xz,VERTEX.xz)/raft_plane.y-.13;
   VERTEX.y=mix(min(VERTEX.y,limit),VERTEX.y,smoothstep(2.4,3.8,range));
  }
  VERTEX.y-=range*range*0.000000079;
- world_p=VERTEX+vec3(hull.x,0.,hull.y);
+ world_p=VERTEX+vec3(sea_center.x,0.,sea_center.y);
  swell=vec3(-slope.x,1.-.55*crest,-slope.y);
  peaks=crest;
 }
@@ -87,6 +119,26 @@ void fragment(){
  vec2 local=along(xz-hull,bow);
  float edge=boundary(local,vec2(2.013,2.52));
  float wake=wake_fan(local,throttle);
+ float board_shadow=0.;
+ if(surfing && r<20.){
+  vec2 board=along(xz-sea_center+sun.xz*.19,board_bow);
+  board_shadow=(1.-smoothstep(.05,.51,boundary(board,vec2(.265,1.19))))*(1.-smoothstep(.0,1.3,surf_state.z));
+  float fan=abs(abs(board.x)-.21-.225*board.y);
+  wake+=.78*surf_state.w*smoothstep(-.22,.73,board.y)*(1.-smoothstep(.94,3.9,board.y))*(1.-smoothstep(.03,.49,fan));
+  float froth=0.;
+  for(int i=1;i<14;i++){
+   vec2 seg=board_trail[i-1].xy-board_trail[i].xy;
+   vec2 off=xz-board_trail[i].xy;
+   float u=clamp(dot(off,seg)/max(.0001,dot(seg,seg)),0.,1.);
+   float age=(float(i)-u)/14.;
+   float width=.24+age*.91;
+   float rail=length(off-u*seg);
+   float intensity=mix(board_trail[i].w,board_trail[i-1].w,u);
+   float streak=(1.-smoothstep(width*.38,width*1.56,rail))*(.67+.48*smoothstep(.07,.36,rail/width));
+   froth=max(froth,intensity*streak*(1.-age)*.95);
+  }
+  wake+=froth;
+ }
  for(int j=0;j<3;j++){
   vec2 q=xz-pier[j];
   if(j==0){
@@ -194,6 +246,28 @@ void fragment(){
  contact+=exp(-abs(edge-.22-f1.g*.17)*7.4)*smoothstep(.42,.91,f1.b)*.58;
  contact+=.914*wake;
  float whitecaps=smoothstep(.245,.62,peaks)*.61;
+ if(surfing){
+  float t_break=surf_state.x;
+  float run=dot(xz-surf_line.xy,surf_line.zw);
+  float rim=breaker.x;
+  vec2 drift_uv=vec2(run*.148-t_break*.14,rim*.31+t_break*.65);
+  vec4 mist=texture(lather,drift_uv+.071*micro);
+  vec4 lace=texture(lather,vec2(run*.043, rim*.041+t_break*.113)+mist.gb*.018);
+  float wash=clamp(broken-.56,0.,.6)+mist.b*.37+lace.g*.4;
+  float line=rim+.43+.32*sin(run*1.64-1.4*t_break)+.17*sin(run*4.31+.6*t_break);
+  float crown=1.-smoothstep(.0,1.24,abs(line)-.86*wash);
+  float streaks=smoothstep(.56,.84,lace.r*.52+mist.r*.25+f1.b*.31);
+  float tongue=smoothstep(.09,.83,breaker.y)*streaks*smoothstep(.4,1.,wash+.12*sin(run*4.+rim*.71-t_break));
+  float edge_foam=clamp(crown*(.67+.39*wash)+tongue,0.,1.)*smoothstep(.04,.62,breaker.y);
+  vec3 jade=mix(vec3(.006,.417,.36),vec3(.045,.165,.146),dusk);
+  col=mix(col,jade*(.53+.54*facing+mist.r*.67),.53*breaker.y);
+  col+=vec3(.017,.156,.12)*breaker.y*(1.-dusk*.77);
+  col+=vec3(.13,.27,.26)*streaks*breaker.y;
+  vec3 froth=mix(vec3(.89,1.,1.01),vec3(.94,.77,.52),dusk)*(.55+.52*wash+.17*facing);
+  col=mix(col,froth,edge_foam);
+  col*=1.-board_shadow*.5;
+  whitecaps+=edge_foam*.61;
+ }
  float foam=smoothstep(.957,1.087,broken+contact*.539+whitecaps);
  foam+= .085*smoothstep(.835,.976,broken+.43*contact+whitecaps);
  col=mix(col,mix(vec3(.7,.82,.83),vec3(.44,.368,.31),dusk)*(.51+.44*facing),clamp(foam*(.32+.68*shadow),0.,.94));

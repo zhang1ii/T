@@ -12,6 +12,16 @@
 
 靠近人物，看向对方按 **E** 打招呼。听到短促的语气声后，中文字幕会自行往下接，也可以按 **E** 略过一句，或转身走开。随时可以出海。岛上的民居暂时不能入内，远处的岛群可绕行，暂时无法登陆。驶出近海后，Tab 海图自动切换到外海视图，可选择返航港口。
 
+## 南湾冲浪
+
+在甲板或岸上按 **B** 就能下水。也可以走进玛纳沙滩的冲浪板工坊，看向墙上的红白蓝长板按 **E**。正在掌舵时按 B 会先停船，原来的目的地会保留。
+
+1. 按 **空格** 出发，顺着浪滑完 220 米。第一组红旗就在前面，先直行，再轻点 **A、D** 左右转，尽量从两面旗之间穿过。**W** 加速，**S** 减速。
+2. 连续穿旗能加分并短暂加速。滑行时按 **空格** 起跳，落在浪面中间再加 30 分。看到箭头时往箭头指的方向转。落水或到达终点后，按 **空格** 再来一趟。
+3. 想留下起跳的一刻，可以按 **P** 定格，按住鼠标右键拖动镜头，用滚轮拉近或拉远，再按 **Q** 拍照。按 **P** 继续。按 **B** 回原处，或按 **R** 回甲板，之后按 **J** 翻看相册。
+
+冲浪随时可以退出，不影响故事。每趟结束后保留最高分，中途退出不会计分。
+
 ## 操作
 
 | 场景 | 按键 |
@@ -21,6 +31,7 @@
 | 驾驶 | 在舵旁按 E 掌舵或解缆。W 和 S 前进、倒船，A 和 D 转向，普通航速 13 米/秒，Shift 加速至 23 米/秒。靠近泊位按 E 靠泊。X 停船离舵。 |
 | 海图 | Tab 展开或收起纸质海图。点图案或地名标记目的地，也可以按 1、2、3 选地点。掌舵时点选会直接领航。在船上展开海图，指向目的地按空格也能出发。 |
 | 领航 | 掌舵时按空格开启或关闭领航。手动转向、给油也会接管驾驶。 |
+| 冲浪 | B 上板或返回。空格出发、起跳或重试。A、D 转向，W、S 加减速。P 定格，右键拖动环顾，Q 拍照，R 回船。 |
 | 相机 | Q 举起或收起，滚轮变焦，左键或空格拍照。拍摄时船会停下。 |
 | 相册 | J 查看或收起。A、D 或滚轮翻看，左键或 E 挑选一张亮灯的照片。 |
 | 观景 | T 切换晴天与黄昏。L 风灯。V 稳定视角。P 定格海上动态。I 远景岛屿。F2 隐藏提示。 |
@@ -38,6 +49,8 @@
 
 - `pilot.gd` 负责航线、驾驶、步行边界和沙地高度。`body.gd` 控制四肢、步态、握舵、推油门和拿海图的姿势。
 - `voyage.gd` 负责互动、语气声和故事。`diary.gd` 负责存档和相册。
+- `surf.gd` 负责上下板、镜头、声音和纪录。`surf_run.gd` 计算浪面、移动、跳跃和得分，波形与 `water.gdshader` 一致。`surf_rig.gd` 控制身体和板面姿势，`surf_effects.gd` 负责浮标、旗帜和水花。
+- `assets/south_break.glb` 包含冲浪者、长板、浮标、34 根骨骼和 9 组动作。运行游戏不需要 Blender。Godot 根据压板方向和速度混合动作，并把脚踝固定在板面上的两个支撑点。
 - `field_kit.gd` 和 `paper_chart.gd` 负责纸张、地图、航点和翻看相片。`logbook.gd` 绘制字幕、取景器和按键提示。
 - `port_art.gd` 装配三个码头、仪表和灯塔。`residents.gd`、`terns.gd` 和 `dolphins.gd` 控制人物、海鸟和海豚。
 - `island.gd` 负责分区摆放植物、岩石与道具。`island_surface.gdshader` 混合干湿沙、草地与山岩。`foliage.gdshader` 和 `veranda.gdshader` 控制叶片、布料、墙面和屋顶。`reflections.gd` 通过独立视口渲染岸边倒影。
@@ -54,3 +67,18 @@
 | [Rough Wood](https://polyhaven.com/a/rough_wood) | Rob Tuytel |
 | [Wood Table Worn](https://polyhaven.com/a/wood_table_worn) | Dimitrios Savva、Rico Cilliers |
 | [Rusty Metal 04](https://polyhaven.com/a/rusty_metal_04) | Amal Kumar |
+
+## 编辑冲浪动作
+
+在 Blender 4.5 打开本地的 `美术源文件/SouthBreak.blend`，选中 `SurferRig`，在动作编辑器里选择动作，按空格预览。站稳、滑行、压板加速分别对应 `Balance`、`Trim`、`Pump`。左右转向用 `Heel` 和 `Toe`，起跳与落地用 `Air`，两侧落水用 `SpillLeft`、`SpillRight`，到达终点用 `Celebrate`。
+
+仓库忽略 Blender 源文件。需要从头生成时，在项目目录执行 `blender --background --factory-startup --python 开发工具/surf_shape.py`。这会调用同目录的 `surf_armature.py`，重建网格、权重、关键帧和 GLB，覆盖同名文件。手工改过模型或动作时请先另存。
+
+在项目目录用 Godot 4.8 运行下列测试。最后两项需要图形窗口，先创建截图目录 `shots`，也可替换为其他目录。测试不会使用正式存档。
+
+```sh
+godot --headless --script res://开发工具/surf_motion_test.gd
+godot --headless --script res://开发工具/surf_rig_test.gd -- sandbox
+godot --fixed-fps 30 --script res://开发工具/surf_test.gd -- sandbox shots
+godot --fixed-fps 30 --script res://开发工具/surf_port_test.gd -- sandbox shots
+```

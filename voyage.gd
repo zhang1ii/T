@@ -155,6 +155,7 @@ func react(who,which,where):
  audio_cd=.69
 func quiet(on):
  g.muted=on
+ g.surf.sound_state()
  g.game_audio.stream_paused=on
  g.birds.sound.stream_paused=on
  motor.stream_paused=on
@@ -186,6 +187,7 @@ func control_mouse():
 func lose_focus():
  if not taking and panel==0:show(PAUSE)
 func show(k):
+ if k and g.surf.active:g.surf.cancel_input()
  if k and in_talk:leave_talk(false)
  if k==MAP:
   kit.pull(1)
@@ -240,6 +242,7 @@ func drive(dt):
   if nav.nearest<0:say("浅滩",1.3)
   gate=3.
 func tick(dt):
+ g.surf.hint_time=maxf(.0,g.surf.hint_time-dt)
  first-=dt
  left-=dt
  remain-=dt
@@ -294,7 +297,7 @@ func find_action():
  hint=""
  mark_score=-100.
  visible_hint=false
- if camera_mode or panel or in_talk or g.changing_seat:return
+ if g.surf.active or camera_mode or panel or in_talk or g.changing_seat:return
  if g.sitting:
   action="stand"
   return
@@ -330,6 +333,9 @@ func find_action():
  var o=site.piers[nav.moored].position
  match nav.moored:
   0:
+   var room=nav.studio_local(p)
+   if room.y> -2. and absf(room.x)<2.5:
+    candidate("surf","冲浪",site.studio_root.to_global(Vector3(-1.119,1.935,-1.911)),3.68,.88)
    var merchant=site.people.things[0]
    if merchant.Root.visible and site.people.last_status in [0,1,2]:
     candidate("sina","西娜",merchant.Head.global_position+Vector3(0,-.157,0),3.619,.81)
@@ -359,6 +365,7 @@ func use():
  find_action()
  match action:
   "drive":transition("drive")
+  "surf":transition("surf")
   "stop":transition("stop")
   "dock":transition("dock",nav.nearest)
   "stand":transition("stand")
@@ -397,6 +404,8 @@ func transition(which,k=-1):
  if g.leaving:return
  g.vel=Vector2.ZERO
  match which:
+  "surf":g.surf.begin()
+  "surf_back":g.surf.leave(k==1)
   "drive","cruise":
    var here=nav.moored
    if here==0 and diary.actor_notes==1:
@@ -652,12 +661,14 @@ func shoot():
  if taking or flash>.0 or not camera_mode:return
  compose()
  var tower=lens_ready
- var gold=g.evening
  var dolphin=g.pod.visible_subject(self)
  var pair=portrait
- var title_photo="KORO" if tower or center_visible else ("海豚" if dolphin else ("黄昏" if gold else "南太平洋"))
+ var title_photo="KORO" if tower or center_visible else ("海豚" if dolphin else ("黄昏" if g.evening else "南太平洋"))
  if not tower and not center_visible and not dolphin and nav.moored>=0:title_photo=nav.NAMES[nav.moored]
  if pair:title_photo="西娜和马努"
+ capture(title_photo,tower,dolphin,pair)
+func capture(title_photo,tower,dolphin,pair):
+ var gold=g.evening
  taking=true
  hud.visible=false
  kit.pull(0)
@@ -680,6 +691,7 @@ func shoot():
   return
  if pair:site.refresh()
  else:site.pin_prints()
+ if g.surf.active:say("冲浪照片已放入相册",1.6)
  film_hold=.59
 func album_sheet(direction):
  var key="" if diary.film.is_empty() else diary.film[photo_index].file
@@ -705,6 +717,12 @@ func use_print():
  if diary.chapter==2 and nav.moored==1 and g.pos.y< -3.09 and g.pos.distance_to(Vector2(-1.445,-5.721))<3.1:talk("keeper")
 
 func input(event):
+ if g.surf.active and event is InputEventKey and not event.pressed:
+  g.surf.key(event.physical_keycode if event.physical_keycode else event.keycode,false)
+  return
+ if g.surf.active and not panel and (event is InputEventMouseMotion or event is InputEventMouseButton):
+  g.surf.move_camera(event)
+  return
  if taking:return
  if event is InputEventMouseMotion:
   if panel:
@@ -769,6 +787,7 @@ func input(event):
    elif k in [KEY_UP,KEY_W]:pause_over=posmod(pause_over-1,3)
    elif k in [KEY_ENTER,KEY_SPACE,KEY_E]:hud.accept_pause()
    return
+  if g.surf.active:return
   if k==KEY_TAB:
    show(0 if panel==MAP else MAP)
    return
@@ -785,6 +804,9 @@ func input(event):
    elif k in [KEY_D,KEY_RIGHT]:album_step(1)
    elif k in [KEY_ENTER,KEY_E]:use_print()
   return
+ if g.surf.active:
+  g.surf.key(k,true)
+  return
  if in_talk:
   if k==KEY_ESCAPE:
    leave_talk(false)
@@ -793,6 +815,8 @@ func input(event):
    next_line()
    return
  match k:
+  KEY_B:
+   if not in_talk and not camera_mode:transition("surf")
   KEY_H,KEY_F1:show(HELP)
   KEY_ESCAPE:
    if camera_mode:toggle_camera()

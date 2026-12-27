@@ -62,6 +62,7 @@ var extra_fov=0.
 var bob=Basis.IDENTITY
 var player_lock=false
 var body=preload("res://body.gd").new()
+var surf=preload("res://surf.gd").new()
 var quiet=false
 var sandbox=false
 var rise=.0
@@ -166,6 +167,8 @@ func _ready():
  site.tick(.0)
  add_child(body)
  body.setup(self)
+ add_child(surf)
+ surf.setup(self)
  add_child(reflection)
  reflection.setup(self)
  if args.has("checks"):self_check()
@@ -321,7 +324,7 @@ func surface_y(p:Vector2):
  var y=0.
  for j in 2:
   var offset=Vector2.ZERO
-  var radial=(q-nav.point).length()
+  var radial=(q-(surf.run.point() if surf.active else nav.point)).length()
   var detail=smoothstep(6.,35.,radial)*1.61
   y=0.
   for i in wave_list.size():
@@ -331,6 +334,9 @@ func surface_y(p:Vector2):
    y+=amplitude*sin(phase)
    if not j:offset+=Vector2(w.x,w.y)*(.61*amplitude*cos(phase))
   q=p-offset
+ if surf.active:
+  var r=p.distance_to(surf.run.point())
+  y+=surf.run.swell(p)*(1.-smoothstep(46.,86.,r))
  return y
 
 func set_window_label():
@@ -352,9 +358,11 @@ func place_raft():
  raft.position=nav.world(nav.point,.414+target_y)
  bob=Basis.from_euler(Vector3((bow-stern)*.205*chop+.027*throttle,0,(right-left)*.245*chop-tilt))
  raft.basis=Basis(Vector3.UP,nav.course)*bob
- ocean_mesh.position=nav.world(nav.point)
+ var center=surf.run.point() if surf.active else nav.point
+ ocean_mesh.position=nav.world(center)
+ sea_mat.set_shader_parameter("sea_center",center)
  sea_mat.set_shader_parameter("clock",clock)
- sea_mat.set_shader_parameter("hull",nav.point)
+ sea_mat.set_shader_parameter("hull",nav.point if raft.visible else Vector2(9999.,9999.))
  sea_mat.set_shader_parameter("bow",face)
  sea_mat.set_shader_parameter("throttle",throttle)
  sea_mat.set_shader_parameter("raft_plane",Vector4(raft.global_basis.y.x,raft.global_basis.y.y,raft.global_basis.y.z,raft.position.y))
@@ -414,24 +422,28 @@ func _process(delta):
  var dt=minf(delta,.05)
  var flow=dt if not paused_motion and not voyage.frozen() else 0.
  if flow>0.:clock+=flow
- voyage.drive(flow)
+ if surf.active:surf.tick_motion(flow)
+ else:voyage.drive(flow)
  if not rocks.visible and nav.near_reef():
   rocks.visible=true
   sea_mat.set_shader_parameter("land",true)
  place_raft()
  birds.position=nav.world(nav.point*.63)
  birds.tick(clock,flow,not muted and not quiet and flow>0.)
- move_player(dt)
+ if surf.active:surf.render(flow)
+ else:move_player(dt)
  site.tick(flow)
- pod.tick(flow)
+ if not surf.active:pod.tick(flow)
  voyage.tick(dt)
- body.tick(dt)
+ if not surf.active:body.tick(dt)
+ else:body.page_hands()
  reflection.tick()
 func leave_scene():
  if leaving:return
  leaving=true
  Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
  voyage.close_game()
+ surf.hush()
  game_audio.stop()
  planks.stop()
  birds.sound.stop()
