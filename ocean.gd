@@ -408,8 +408,8 @@ func move_player(dt):
  var anchor=raft.global_transform*Vector3(pos.x,base,pos.y)
  if shore>0.:anchor=anchor.lerp(nav.world(nav.point+pos,.414+base),shore)
  if stable:anchor.y=eye+.414+gangway
- camera.global_position=anchor
  var yaw_basis=Basis(Vector3.UP,nav.course)
+ camera.global_position=anchor+yaw_basis*body.eye_offset(self,dt)
  var view=Basis.from_euler(Vector3(pitch,yaw,0.))
  var follow=(0. if stable else (.09 if voyage.camera_mode else (.21 if nav.steering else .32)))*(1.-shore)
  camera.global_basis=yaw_basis*Basis().slerp(bob,follow)*view

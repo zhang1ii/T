@@ -6,6 +6,9 @@ var g
 var geometry={}
 var paints={}
 var jacket
+const HEAD_LAYER=8
+var head:MeshInstance3D
+var neck_yaw=.0
 var limbs=[]
 var hands=[]
 var stride=.0
@@ -28,6 +31,24 @@ func setup(game):
   geometry[piece.name]=piece.mesh
  pack.free()
  jacket=piece("Jacket")
+ # Keep a complete silhouette without rendering the inside of the face.
+ var source=g.site.people.things[1].Head
+ head=MeshInstance3D.new()
+ head.name="Head"
+ head.mesh=source.mesh
+ for i in head.mesh.get_surface_count():
+  head.set_surface_override_material(i,source.get_active_material(i))
+ head.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+ head.layers=1<<(HEAD_LAYER-1)
+ g.camera.set_cull_mask_value(HEAD_LAYER,false)
+ # Godot also culls shadows on layers hidden by this camera.
+ var shadow=MeshInstance3D.new()
+ shadow.name="HeadShadow"
+ shadow.mesh=head.mesh
+ shadow.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+ head.add_child(shadow)
+ jacket.add_child(head)
+ head.position=Vector3(0,.566,-.025)
  for i in 2:
   var leg={}
   for k in ["Thigh","Shin","DeckShoe","Upper","Fore","Loose","Fist"]:
@@ -97,6 +118,21 @@ func page_hands():
   glove.transform=Transform3D(Basis.from_scale(Vector3(-s,ratio,1.)*scale_),contact)
   if kit.style==2 and kit.flipping>.001:
    glove.position+=kit.page.position*(.46 if s==kit.turn else .72)
+# Rotate the eye about the collar when the torso lags or is locked to a seat.
+# The neutral eye position stays unchanged for aiming and walking.
+func eye_offset(game,dt:float)->Vector3:
+ var nav=game.nav
+ var stand=not game.sitting and not nav.steering
+ var desired=game.yaw if not nav.steering else .0
+ if game.sitting:desired=[0.,.201,-.062,-2.785,2.754][game.voyage.pose]
+ facing=lerp_angle(facing,desired,1.-exp(-dt*17.)) if stand else desired
+ var radius=.13 if nav.steering else .18
+ var back=Basis(Vector3.UP,game.yaw).z
+ # Lean past the near shoulder only when looking down over it.
+ var turn=game.yaw-facing
+ var lean=smoothstep(.85,1.5,-game.pitch)*(.13*absf(sin(turn))+.05*(1.-cos(turn)))
+ return (Basis(Vector3.UP,facing).z-back)*radius-back*lean
+
 func tick(dt):
  time+=dt
  page_hands()
@@ -111,12 +147,9 @@ func tick(dt):
  if last_berth!=nav.moored:
   last_berth=nav.moored
   foot_lift=[0.,0.]
- var desired=g.yaw if not nav.steering else .0
  var underway=nav.steering and absf(nav.speed)>.092 and not g.voyage.camera_mode
  lever_reach=move_toward(lever_reach,1. if underway else 0.,dt*(3.28 if underway else 2.71))
  if not nav.steering:lever_reach=0.
- if g.sitting:desired=[0.,.201,-.062,-2.785,2.754][g.voyage.pose]
- facing=lerp_angle(facing,desired,1.-exp(-dt*17.)) if stand else desired
  global_transform=Transform3D(boat*Basis(Vector3.UP,facing),sole)
  var speed=g.vel.length() if stand else 0.
  gait=move_toward(gait,clampf(speed/2.26,0.,1.),dt*6.8)
@@ -135,6 +168,10 @@ func tick(dt):
  var tilt=.043+.257*crouch+(.053 if nav.steering else .0)
  var swivel=cos(stride)*.093*gait
  jacket.transform=Transform3D(Basis.from_euler(Vector3(-tilt,swivel,.016*sin(stride)*gait)),Vector3(.0,hip,hip_z))
+ var turn=wrapf(g.yaw-facing-swivel,-PI,PI)
+ if absf(turn)>2.95:turn=signf(neck_yaw)*absf(turn)
+ neck_yaw=move_toward(neck_yaw,clampf(turn,-1.22,1.22),dt*6.)
+ head.rotation=Vector3(-clampf(g.pitch,-.55,.45),PI+neck_yaw,0.)
  for i in 2:
   var s=-1. if i==0 else 1.
   var leg=limbs[i]
