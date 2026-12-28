@@ -164,7 +164,8 @@ func arm(i,s,leg,crouch,swivel,pelvis,knee):
  var shoulder=jacket.transform*Vector3(s*.191,.377,-.119 if g.nav.steering else -.03)
  var pole=Vector3(s*.58,-.67,.67)
  var hand=leg.Loose
- var gripping=g.nav.steering
+ var angling=s>0. and g.voyage.fishing.phase!=0
+ var gripping=g.nav.steering or angling
  leg.Loose.visible=not gripping
  leg.Fist.visible=gripping
  var target=Vector3(.307*s,shoulder.y-.54,.079+sin(time*1.5+s)*.012)
@@ -175,7 +176,12 @@ func arm(i,s,leg,crouch,swivel,pelvis,knee):
   pole=Vector3(s*.375,-.91,.54)
  elif crouch>.0:target+=Vector3(s*.042,.135,-.25)*crouch
  var reading=g.voyage.kit.lift>.129
- if gripping:
+ if angling:
+  hand=leg.Fist
+  var grip=to_local(g.camera.to_global(Vector3(.24,-.36,-.39)))
+  hand.transform=Transform3D(Basis.from_euler(Vector3(-.2,.0,-.12)),grip)
+  target=grip+Vector3(.018,-.015,.087)
+ elif gripping:
   hand=leg.Fist
   var wheel=global_transform.affine_inverse()*g.site.wheel.global_transform
   var reach=.415*s

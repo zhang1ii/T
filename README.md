@@ -12,6 +12,14 @@
 
 靠近人物，看向对方按 **E** 打招呼。听到短促的语气声后，中文字幕会自行往下接，也可以按 **E** 略过一句，或转身走开。随时可以出海。岛上的民居暂时不能入内，远处的岛群可绕行，暂时无法登陆。驶出近海后，Tab 海图自动切换到外海视图，可选择返航港口。
 
+## 一趟钓鱼小航程
+
+1. 在起点站上甲板，按 **G** 抛竿。浮漂下沉、出现「咬钩了」时，在 2.6 秒内再按 **G** 或点鼠标左键。按 Esc 或右键可收线。空竿没有损失。
+2. 按 **B** 看鱼获和下一处建议。先试试近岸的两种鱼，再驶出近海，找蓝翼飞鱼和条纹鲣。海图切为外海视图时，鱼群也会改变。
+3. 船上按 **Tab**，将鼠标指向「琥珀流」或「白帆礁」后按 **空格**。也可以在舵旁按 **E** 掌舵，再按 **4** 或 **5** 直接出发。抵达时会自动停船离舵。自己开船时按 **X** 停船。
+4. 琥珀流距起点约 500 米，橙色浮标旁有金背鰤。白帆礁距起点约 1.33 公里，青色浮标旁有白帆蝶鱼。钓场中心周围 65 米内，第一尾优先遇到当地特有鱼。按 **B** 可确认所在海域。
+5. 可以继续向外航行。靠近礁石前注意浅水提示，擦过时船会顺岸滑动，正对礁石时可按 **S** 倒船再转弯。回程在甲板上打开海图，指向任意港口按 **空格** 领航。
+
 ## 操作
 
 | 场景 | 按键 |
@@ -19,8 +27,9 @@
 | 甲板和岸上 | WASD 或方向键走动，鼠标环顾，按住右键望远，C 蹲下或站起。E 与视线所指的人或物互动。 |
 | 休息 | 在船上按空格坐到船尾。在岸上看向长椅或躺椅按 E 坐下。E 或空格起身。R 回到自己的船上。 |
 | 驾驶 | 在舵旁按 E 掌舵或解缆。W 和 S 前进、倒船，A 和 D 转向，普通航速 13 米/秒，Shift 加速至 23 米/秒。靠近泊位按 E 靠泊。X 停船离舵。 |
-| 海图 | Tab 展开或收起纸质海图。点图案或地名标记目的地，也可以按 1、2、3 选地点。掌舵时点选会直接领航。在船上展开海图，指向目的地按空格也能出发。 |
+| 海图 | Tab 展开或收起纸质海图。点图案或地名标记目的地，也可以按 1、2、3 选港口，4、5 选钓场。掌舵时点选会直接领航。在船上展开海图，指向目的地按空格也能出发。 |
 | 领航 | 掌舵时按空格开启或关闭领航。手动转向、给油也会接管驾驶。 |
+| 钓鱼 | 停船离舵后站在甲板上按 G 抛竿。咬钩时 G 或左键提竿。Esc 或右键收线。B 查看或收起鱼获背包。 |
 | 相机 | Q 举起或收起，滚轮变焦，左键或空格拍照。拍摄时船会停下。 |
 | 相册 | J 查看或收起。A、D 或滚轮翻看，左键或 E 挑选一张亮灯的照片。 |
 | 观景 | T 切换晴天与黄昏。L 风灯。V 稳定视角。P 定格海上动态。I 远景岛屿。F2 隐藏提示。 |
@@ -28,7 +37,7 @@
 
 ## 存档和照片
 
-自动保存在 `%APPDATA%\Godot\app_userdata\Driftown • First Drift\white_sail\`。下次从最后一次停靠的地方继续。游戏内显示最近 24 张，优先保留已选的灯塔照片和父女合影。之前的 JPG 仍留在本地文件夹。
+自动保存在 `%APPDATA%\Godot\app_userdata\Driftown • First Drift\white_sail\`。下次从最后一次停靠的地方继续。每次钓获都自动保存，同种鱼叠加，旧存档的背包初始为空。外海钓场是临时航点，不改变上次的返航港口。游戏内显示最近 24 张，优先保留已选的灯塔照片和父女合影。之前的 JPG 仍留在本地文件夹。
 
 ## 工程与素材
 
@@ -37,6 +46,7 @@
 用 Godot 4.8 打开 `project.godot`，按 F5 运行。`ocean.gd` 在运行时装配海面、船和人物。单独打开 `sea.tscn` 时编辑视口是空的。
 
 - `pilot.gd` 负责航线、驾驶、步行边界和沙地高度。`body.gd` 控制四肢、步态、握舵、推油门和拿海图的姿势。
+- `fishing.gd` 负责钓场浮标、随浪浮漂、鱼竿与鱼获。鱼获数量沿用 `diary.gd` 中的 `bag`，存档版本保持 v1。
 - `voyage.gd` 负责互动、语气声和故事。`diary.gd` 负责存档和相册。
 - `field_kit.gd` 和 `paper_chart.gd` 负责纸张、地图、航点和翻看相片。`logbook.gd` 绘制字幕、取景器和按键提示。
 - `port_art.gd` 装配三个码头、仪表和灯塔。`residents.gd`、`terns.gd` 和 `dolphins.gd` 控制人物、海鸟和海豚。
@@ -54,3 +64,23 @@
 | [Rough Wood](https://polyhaven.com/a/rough_wood) | Rob Tuytel |
 | [Wood Table Worn](https://polyhaven.com/a/wood_table_worn) | Dimitrios Savva、Rico Cilliers |
 | [Rusty Metal 04](https://polyhaven.com/a/rusty_metal_04) | Amal Kumar |
+
+## 本轮回归
+
+在工程根目录使用 Godot 4.8。测试通过 sandbox 参数隔离玩家存档。
+
+```sh
+godot --headless --import
+godot --headless --script 开发工具/pilot_test.gd
+godot --headless --script 开发工具/offshore_test.gd
+godot --headless --fixed-fps 30 --script 开发工具/fishing_test.gd -- sandbox
+godot --headless --fixed-fps 30 --script 开发工具/beach_test.gd -- sandbox
+godot --headless -- sandbox checks
+```
+
+有图形环境时，可用以下命令检查画面和完整摄影流程。请把最后一个参数换成已存在的截图目录的绝对路径。
+
+```sh
+godot --fixed-fps 30 --script 开发工具/fishing_test.gd -- sandbox /path/to/screenshots
+godot --fixed-fps 30 --script 开发工具/story_test.gd -- sandbox /path/to/screenshots
+```

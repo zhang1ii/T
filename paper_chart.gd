@@ -43,8 +43,13 @@ func legend(i):
   offset=Vector2(0,83 if i!=0 else 81)
  return p+offset
 func offshore():
- return n.point.distance_to(n.CENTER)>185.
+ return n.point.distance_to(n.CENTER)>n.BAY_RADIUS
+func fishing_row(i):
+ if offshore():return Rect2(68,602+i*83,356,73)
+ return Rect2(77,339+i*83,242,73)
 func pick(pt):
+ for i in n.GROUNDS.size():
+  if fishing_row(i).has_point(pt):return i+3
  if offshore():
   for i in 3:
    if Rect2(68,310+i*110,340,90).has_point(pt):return i
@@ -185,12 +190,19 @@ func _draw():
   var y=78.+72*i
   line(Vector2(44,y),Vector2(1636,y),FAINT,.75)
   for x in [44,1636]:line(Vector2(x-8,y),Vector2(x+8,y),INK,1.46)
+ for i in n.GROUNDS.size():
+  var row=fishing_row(i)
+  var selected=(hovered if hovered>=0 else n.target)==i+3
+  draw_rect(row,CREAM)
+  var ink_color=ROSE if selected else GREEN
+  draw_rect(row,ink_color,false,2.)
+  word(row.get_center(),"%d  %s  %d m"%[i+4,n.SHOALS[i],roundi(n.dist(i+3))],26 if offshore() else 22,ink_color)
  if offshore():
   draw_offshore()
   return
  for j in range(71):
   var p=Vector2(rng.randf_range(92,1597),rng.randf_range(77,956))
-  if (p.x<488 and p.y<318) or (p.x<433 and p.y>636) or (p.x>1240 and p.y>699):continue
+  if (p.x<488 and p.y<518) or (p.x<433 and p.y>636) or (p.x>1240 and p.y>699):continue
   if p.distance_to(plot(n.BERTH[0]))<138 or p.distance_to(plot(n.BERTH[1]))<128 or p.distance_to(plot(n.BERTH[2]))<115:continue
   word(p,str(rng.randi_range(4,23)),17,Color("37545c89"),number)
  for j in range(3):
@@ -212,6 +224,7 @@ func _draw():
  line(m+Vector2(1,119),m+Vector2(332,119),INK,2.)
  line(m+Vector2(1,125),m+Vector2(332,125),INK,.87)
  word(m+Vector2(0,157),"HARBOUR   &   APPROACHES",21,INK,number,0.)
+ word(Vector2(198,307),"外海钓场  /  空格领航",22,GREEN)
  var index=hovered if hovered>=0 else n.target
  var a=plot(n.point)
  var course=n.chart_path(index)
@@ -220,6 +233,18 @@ func _draw():
  for leg in range(1,course.size()):
   var start=plot(course[leg-1])
   var stop=plot(course[leg])
+  if not inner.has_point(start):break
+  if not inner.has_point(stop):
+   # Clip the outbound bearing at the paper frame.
+   var border=inner.grow(-6.)
+   var dir=stop-start
+   var fraction=1.
+   for axis in 2:
+    if absf(dir[axis])>.0001:
+     var edge=border.end[axis] if dir[axis]>0. else border.position[axis]
+     fraction=minf(fraction,(edge-start[axis])/dir[axis])
+   stop=start+dir*maxf(0.,fraction)
+   draw_circle(stop,6.,ROSE)
   var length=start.distance_to(stop)
   distance+=length/RATIO
   if length<.1:continue
@@ -261,11 +286,11 @@ func _draw():
 func draw_offshore():
  var index=hovered if hovered>=0 else n.target
  var course=n.chart_path(index)
- var bounds=Rect2(-1350,-2500,1770,3200).expand(n.point)
+ var bounds=Rect2(-1350,-2500,2020,3200).expand(n.point)
  var scale_map=minf(1050./bounds.size.x,816./bounds.size.y)
  var offset=Vector2(1010,510)-bounds.get_center()*scale_map
  word(Vector2(240,150),"M A N A",54,INK,serif)
- word(Vector2(240,220),"外海   /   选择返航港口",24)
+ word(Vector2(240,220),"返航港口    /    外海钓场",24)
  for i in 3:
   var y=355+i*110
   var col=ROSE if i==index else INK
@@ -278,10 +303,15 @@ func draw_offshore():
  for j in range(1,course.size()):
   distance+=course[j-1].distance_to(course[j])
   draw_dashed_line(offset+course[j-1]*scale_map,offset+course[j]*scale_map,ROSE,3.,10.)
- word(Vector2(240,720),("航程   %d m"%roundi(distance)) if course else "暂无航线",26,ROSE)
+ for i in n.GROUNDS.size():
+  var buoy=offset+n.GROUNDS[i]*scale_map
+  draw_arc(buoy,maxf(11.,n.CAST_RADIUS*scale_map),0,TAU,32,GREEN,3.)
+  draw_circle(buoy,6.,ROSE)
+  word(buoy+Vector2(0,-38),str(i+4)+"  "+n.SHOALS[i],24,GREEN)
+ word(Vector2(240,791),("航程   %d m"%roundi(distance)) if course else "暂无航线",26,ROSE)
  var a=offset+n.point*scale_map
  var f=n.forward()
  var side=f.orthogonal()
  draw_circle(a,22,CREAM)
  fill([a+f*20,a-f*14+side*12,a-f*7,a-f*14-side*12],ROSE)
- compass(Vector2(240,865),65.)
+ compass(Vector2(240,898),52.)

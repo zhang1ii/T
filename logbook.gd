@@ -53,6 +53,9 @@ func _draw():
  mid=size*.5
  selectable=[]
  if v.panel==v.MAP:return
+ if v.panel==v.BAG:
+  backpack()
+  return
  if v.panel==v.ALBUM:
   album()
   return
@@ -60,6 +63,9 @@ func _draw():
   pause_menu()
   return
  if v.g.changing_seat or v.kit.lift>.03 and v.kit.style!=3:return
+ if v.fishing.phase:
+  fishing_prompt()
+  return
  if v.hidden:return
  if v.camera_mode:finder()
  elif v.in_talk:
@@ -71,7 +77,12 @@ func _draw():
   if v.speaker!="":text_at(Vector2(mid.x,y-36),v.speaker,18,Color(GOLD,f),.5,4)
   text_at(Vector2(mid.x,y),v.speech,26,Color(MILK,f),.5,5)
  elif not v.g.sitting:
-  if v.nav.steering:course()
+  if v.nav.steering:
+   course()
+   if v.moving<6. or v.nav.target>=3 or v.nav.cruise:
+    text_at(Vector2(mid.x,55),"X  停船钓鱼     ·     Tab  海图",18,MILK,.5,4)
+  elif v.first>0. and v.g.pos.y>=-2.154 and v.remain<=0.:
+   text_at(Vector2(mid.x,size.y-61),"G  抛竿     ·     B  背包     ·     Tab  寻找外海钓场",19,MILK,.5,5)
   if v.action!="" and v.visible_hint:focus()
  if v.remain>0.:
   text_at(Vector2(mid.x,size.y-60),v.moment,19,Color(MILK,clampf(v.remain*2.7,.0,1.)),.5,5)
@@ -105,7 +116,11 @@ func course():
     draw_line(at+Vector2(-13,18),at+Vector2(-13,38),Color(MILK,a*.723),1.25,true)
     text_at(at-Vector2(7,0),"空格",17,Color(GOLD,a),1.,4)
     text_at(at+Vector2(6,0),"领航",19,Color(MILK,a),.0,4)
- var world=n.world(n.BERTH[n.target]+Vector2(0,-6.11),3.16)
+ var goal=n.waypoint(n.target)
+ var world=n.world(goal+Vector2(0,-6.11),3.16)
+ if n.target>=3:
+  world=n.world(goal,2.)
+  text_at(Vector2(mid.x,88),"%s    %d m"%[n.SHOALS[n.target-3],roundi(n.dist(n.target))],20,GOLD,.5,5)
  var cam=v.g.camera
  var q=cam.unproject_position(world) if not cam.is_position_behind(world) else Vector2(-1,-1)
  if q.x>42 and q.x<size.x-42 and q.y>99 and q.y<size.y-49:
@@ -113,9 +128,9 @@ func course():
   var path=PackedVector2Array([p+Vector2(0,-8),p+Vector2(7,0),p+Vector2(0,9),p+Vector2(-7,0),p+Vector2(0,-8)])
   draw_polyline(path,SHADOW,4.7,true)
   draw_polyline(path,GOLD if n.cruise else MILK,2.1,true)
-  text_at(p+Vector2(0,-24),str(roundi(n.dist(n.target)))+" m",16,MILK,.5,4)
+  if n.target<3:text_at(p+Vector2(0,-24),str(roundi(n.dist(n.target)))+" m",16,MILK,.5,4)
  else:
-  var a=angle_difference(n.course+v.g.yaw,n.angle(n.BERTH[n.target]-n.point))
+  var a=angle_difference(n.course+v.g.yaw,n.angle(goal-n.point))
   var s=-1 if a>0 else 1
   var p=Vector2(42 if s<0 else size.x-42,mid.y)
   var path=PackedVector2Array([p+Vector2(-8*s,-8),p,p+Vector2(-8*s,8)])
@@ -172,9 +187,9 @@ func pause_menu():
  var origin=Vector2(105,mid.y-(324 if helping else 157))
  text_at(origin,"驾驶与步行" if helping else "漂流小镇",41,MILK,.0,3)
  if helping:
-  var list=[["W A S D","步行  /  驾驶"],["E","交互  /  掌舵  /  靠泊"],["Tab","海图，点选航点"],["空格","领航  /  坐下或起身"],["Shift     X","加速  /  离舵"],["Q    左键","相机  /  快门"],["滚轮     右键","变焦  /  望远"],["J    A D","相册  /  翻页"],["T     L","切换日落  /  风灯"],["C    V","蹲下  /  稳定视角"],["I     P","远岛  /  定格"],["M    F","静音  /  全屏"],["R    F2","回到甲板  /  隐藏界面"]]
+  var list=[["W A S D","步行  /  驾驶"],["E","交互  /  掌舵  /  靠泊"],["Tab","海图，点选航点"],["空格","领航  /  坐下或起身"],["Shift     X","加速  /  离舵"],["G    B","甲板抛竿、提竿  /  背包"],["4    5","琥珀流  /  白帆礁"],["Q    左键","相机  /  快门"],["滚轮     右键","变焦  /  望远"],["J    A D","相册  /  翻页"],["T     L","切换日落  /  风灯"],["C    V","蹲下  /  稳定视角"],["I     P","远岛  /  定格"],["M    F","静音  /  全屏"],["R    F2","回到甲板  /  隐藏界面"]]
   for i in list.size():
-   var p=origin+Vector2(0,83+i*42)
+   var p=origin+Vector2(0,76+i*39)
    text_at(p,list[i][0],18,GOLD,0.,3)
    text_at(p+Vector2(162,0),list[i][1],20,MILK,0.,3)
   text_at(origin+Vector2(0,673),"Esc     返回",18,ASH,.0,3)
@@ -196,3 +211,67 @@ func accept_pause():
  if v.pause_over==0:v.show(0)
  elif v.pause_over==1:v.show(v.HELP)
  else:v.g.leave_scene()
+
+func fishing_prompt():
+ var f=v.fishing
+ var hooked=f.phase==f.BITE
+ var p=Vector2(mid.x,size.y-112)
+ var col=GOLD if hooked else MILK
+ draw_texture_rect(fade,Rect2(0,size.y-228,size.x,228),false)
+ var t="咬钩了！   G  提竿" if hooked else "等浮漂下沉，再按 G 提竿"
+ text_at(p,t,26,col,.5,4)
+ text_at(p+Vector2(0,55),f.zone_name(f.zone)+"    /    Esc 收线",18,MILK,.5,3)
+ if hooked:
+  var left=1.-(f.age-f.delay)/f.WINDOW
+  draw_line(p+Vector2(-125,29),p+Vector2(125,29),SHADOW,5.)
+  draw_line(p+Vector2(-125,29),p+Vector2(-125+250*left,29),GOLD,4.)
+  var at=v.g.camera.unproject_position(f.bobber.position)
+  ring(at,26.+3.*sin(f.age*15.),GOLD)
+
+func backpack():
+ var f=v.fishing
+ var ink=Color("213a42")
+ var green=Color("3c7168")
+ var red=Color("ad4737")
+ var corner=mid-Vector2(384,274)
+ var sheet=Rect2(corner,Vector2(768,548))
+ draw_rect(Rect2(Vector2.ZERO,size),Color("071c247e"))
+ draw_rect(Rect2(corner+Vector2(7,10),sheet.size),SHADOW)
+ draw_rect(sheet,Color("f6ecd2"))
+ draw_rect(sheet.grow(-13),green,false,1.4)
+ draw_rect(sheet.grow(-17),green,false,.7)
+ text_at(corner+Vector2(48,61),"背包  /  鱼获",32,ink)
+ var total=0
+ for i in f.KEYS.size():total+=f.count(i)
+ text_at(corner+Vector2(717,63),"%d / %d 种     ·     共 %d 尾"%[f.collected(),f.KEYS.size(),total],20,green,1.)
+ draw_line(corner+Vector2(47,98),corner+Vector2(721,98),green,1.4)
+ var colors=["688990","2a9783","4784af","36516b","ce812c","a76359"]
+ for i in f.KEYS.size():
+  var row=corner+Vector2(48+(i%2)*347,154+floori(i/2.)*93)
+  var qty=f.count(i)
+  var known=qty>0
+  var col=Color(colors[i]) if known else Color("bfbca7")
+  var p=row+Vector2(36,0)
+  var depth=[10,16,10,14,12,19][i]
+  var shape=[Vector2(-21,0),Vector2(-35,-12),Vector2(-32,0),Vector2(-35,12),Vector2(-21,2),Vector2(-6,depth),Vector2(12,depth*.77),Vector2(28,0),Vector2(17,-depth*.77),Vector2(2,-depth),Vector2(-9,-depth*1.5),Vector2(-7,-depth)]
+  for j in shape.size():shape[j]+=p
+  draw_colored_polygon(shape,col)
+  draw_circle(p+Vector2(15,-2),2.,Color("f6ecd2"))
+  if known:
+   for j in (i%3)+1:
+    var off=Vector2(-6+j*6,0)
+    draw_line(p+off+Vector2(3,-depth*.5),p+off+Vector2(-1,depth*.5),Color("f6ecd29a"),2.,true)
+  text_at(row+Vector2(85,-12),f.NAMES[i] if known else "未发现",23,ink if known else green)
+  text_at(row+Vector2(85,18),f.zone_name(floori(i/2.) if i<4 else i-2),17,green)
+  text_at(row+Vector2(306,0),"× %d"%qty if known else "—",22,red if known else green,1.)
+  draw_line(row+Vector2(0,44),row+Vector2(323,44),Color("4972664d"),1.)
+ var goal="在近岸抛竿，收集两种小鱼。"
+ if f.count(0) and f.count(1):goal="驶出近海，找找蓝翼飞鱼和条纹鲣。"
+ if f.count(2) and f.count(3):
+  if not f.count(4):goal="去琥珀流的橙色浮标旁，寻找金背鰤。"
+  elif not f.count(5):goal="去白帆礁的青色浮标旁，寻找白帆蝶鱼。"
+  elif f.collected()==6:goal="六种鱼都见过了。带着这页海的颜色回家吧。"
+  else:goal="回到近岸，补齐小鱼的记录。"
+ text_at(corner+Vector2(48,431),f.zone_name(v.nav.fishing_zone())+"   /   "+goal,21,ink)
+ text_at(corner+Vector2(48,488),"Tab 海图    ·    4 / 5 钓场    ·    X 停船    ·    G 抛竿",18,green)
+ text_at(corner+Vector2(720,488),"B  收起",18,red,1.)

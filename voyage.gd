@@ -5,6 +5,8 @@ const MAP=1
 const PAUSE=2
 const HELP=4
 const ALBUM=5
+const BAG=6
+var fishing=preload("res://fishing.gd").new()
 const DRIVER=preload("res://assets/propeller.wav")
 const CAFE=preload("res://assets/kettle.wav")
 const PHOTO=preload("res://assets/shutter.wav")
@@ -85,6 +87,8 @@ func setup(game):
  nav=g.nav
  diary=g.diary
  site=g.site
+ add_child(fishing)
+ fishing.setup(self)
  var layer=CanvasLayer.new()
  g.add_child(layer)
  hud=HUD.new()
@@ -186,7 +190,9 @@ func control_mouse():
 func lose_focus():
  if not taking and panel==0:show(PAUSE)
 func show(k):
+ fishing.cancel()
  if k and in_talk:leave_talk(false)
+ if k==BAG or panel==BAG:rustle(1)
  if k==MAP:
   kit.pull(1)
   rustle(0)
@@ -234,12 +240,18 @@ func drive(dt):
   rudder=clampf(rudder-keys.x,-1.,1.)
  nav.tick(dt,gas,rudder,Input.is_physical_key_pressed(KEY_SHIFT))
  if nav.approach:
-  transition("dock",nav.target)
+  if nav.target>=3:transition("stop",nav.target)
+  else:transition("dock",nav.target)
   return
+ if gate<=0. and nav.ahead_blocked():
+  say("前方水浅   ·   A / D 绕行，靠近码头按 E 靠泊",2.)
+  gate=2.2
  if nav.boundary and gate<=0.:
-  if nav.nearest<0:say("浅滩",1.3)
+  if nav.nearest<0:say("前方有礁石   ·   S 倒船，A / D 绕行",2.5)
+  else:say("靠近码头   ·   E 靠泊，或倒船绕行",2.5)
   gate=3.
 func tick(dt):
+ fishing.tick(dt)
  first-=dt
  left-=dt
  remain-=dt
@@ -266,12 +278,13 @@ func tick(dt):
  kit.update(dt)
  if not g.leaving:hud.queue_redraw()
 func choose_stop(i,depart=false):
- if i<0 or i>2:return
+ if i<0 or i>=3+nav.GROUNDS.size():return
  nav.target=i
  if nav.cruise:nav.cancel_cruise()
  show(0)
  save()
  corner_meter=5.
+ if i>=3 and not depart:say("已标记 "+nav.SHOALS[i-3]+"   ·   Tab 展开海图，按空格领航")
  if depart and nav.moored!=i and g.pos.y> -2.35:
   if nav.steering:
    if not nav.autopilot():say("航道受阻")
@@ -294,7 +307,7 @@ func find_action():
  hint=""
  mark_score=-100.
  visible_hint=false
- if camera_mode or panel or in_talk or g.changing_seat:return
+ if camera_mode or panel or in_talk or g.changing_seat or fishing.phase:return
  if g.sitting:
   action="stand"
   return
@@ -427,6 +440,13 @@ func transition(which,k=-1):
    save()
   "stop":
    nav.stop()
+   var zone=nav.fishing_zone()
+   if zone>=2:
+    if nav.target==zone+1:nav.target=diary.target
+    if k>=3:
+     g.yaw=nav.angle(fishing.buoy_point(zone-2)-nav.point)-nav.course
+     g.pitch=-.12
+   say(fishing.zone_name(zone)+"   ·   G 抛竿    B 背包    Tab 返航",4.8)
    g.pos=Vector2(.065,1.445)
    g.eye=1.57
   "dock":
@@ -706,6 +726,21 @@ func use_print():
 
 func input(event):
  if taking:return
+ if fishing.phase:
+  if event is InputEventMouseButton and event.pressed:
+   if event.button_index==MOUSE_BUTTON_LEFT:fishing.reel()
+   elif event.button_index==MOUSE_BUTTON_RIGHT:fishing.cancel()
+   return
+  if not (event is InputEventKey and event.pressed and not event.echo):return
+  var key=event.physical_keycode if event.physical_keycode else event.keycode
+  if key==KEY_G:
+   fishing.reel()
+   return
+  if key==KEY_ESCAPE:
+   fishing.cancel()
+   return
+  if key in [KEY_Q,KEY_R]:fishing.cancel()
+  elif key not in [KEY_TAB,KEY_B,KEY_J,KEY_H,KEY_F1,KEY_M,KEY_F]:return
  if event is InputEventMouseMotion:
   if panel:
    cursor=event.position
@@ -769,6 +804,9 @@ func input(event):
    elif k in [KEY_UP,KEY_W]:pause_over=posmod(pause_over-1,3)
    elif k in [KEY_ENTER,KEY_SPACE,KEY_E]:hud.accept_pause()
    return
+  if k==KEY_B:
+   show(0 if panel==BAG else BAG)
+   return
   if k==KEY_TAB:
    show(0 if panel==MAP else MAP)
    return
@@ -776,7 +814,7 @@ func input(event):
    show(0 if panel==ALBUM else ALBUM)
    return
   if panel==MAP:
-   if k>=KEY_1 and k<=KEY_3:choose_stop(k-KEY_1,nav.steering)
+   if k>=KEY_1 and k<=KEY_5:choose_stop(k-KEY_1,nav.steering)
    elif k in [KEY_SPACE,KEY_ENTER,KEY_E]:
     var index=kit.chart.hovered
     choose_stop(index if index>=0 else nav.target,true)
@@ -793,6 +831,8 @@ func input(event):
    next_line()
    return
  match k:
+  KEY_B:show(BAG)
+  KEY_G:fishing.cast()
   KEY_H,KEY_F1:show(HELP)
   KEY_ESCAPE:
    if camera_mode:toggle_camera()
@@ -828,6 +868,6 @@ func input(event):
   KEY_X:
    if nav.steering:transition("stop")
   KEY_F2:hidden=not hidden
-  KEY_1,KEY_2,KEY_3:
+  KEY_1,KEY_2,KEY_3,KEY_4,KEY_5:
    if not camera_mode:choose_stop(k-KEY_1,nav.steering)
 

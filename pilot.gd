@@ -5,6 +5,11 @@ const NAMES=["MANA","KORO","ONO"]
 const HINTS=["码头","灯塔","浅滩"]
 const CODES=["01","02","03"]
 const OFFING=Vector2(0,7.23)
+# Fishing grounds are sea waypoints, never berths or save locations.
+const GROUNDS=[Vector2(490,76),Vector2(-592,-1190)]
+const SHOALS=["琥珀流","白帆礁"]
+const CAST_RADIUS=65.
+const BAY_RADIUS=185.
 const RANGE=15.0
 const CENTER=Vector2(0,-71)
 const NORMAL_SPEED=13.0
@@ -16,6 +21,10 @@ const REEFS=[
  [Vector2(-436.5,-1324.7),64.8],[Vector2(-376.3,-1341.4),65.5],[Vector2(-317.4,-1361.9),51.8],[Vector2(-258.8,-1383.7),52.5],[Vector2(-198.7,-1400.6),55.3],[Vector2(-135.2,-1406.5),56.9],
  [Vector2(-1112.6,-2004.5),165.3],[Vector2(-959.4,-2054.1),195.3],[Vector2(-808.9,-2112.4),186.2],[Vector2(-658.5,-2170.6),177.0],[Vector2(-498.2,-2197.5),158.9],[Vector2(-344.3,-2244.9),134.2],
  [Vector2(-973.9,274.6),59.6],[Vector2(-970.5,359.5),69.3],[Vector2(-927,430),84.1],[Vector2(-890.3,502.9),78.2]]
+func ahead_blocked():
+ # Preview two seconds of manual travel before the hull touches shallow water.
+ return speed>3. and not cruise and not clear_path(point,point+forward()*speed*2.)
+
 func near_reef():
  for c in REEFS:
   if point.distance_to(c[0])<c[1]+85.:return true
@@ -60,8 +69,14 @@ func angle(dir:Vector2):
  return atan2(-dir.x,-dir.y)
 func world(v:Vector2,height=0.)->Vector3:
  return Vector3(v.x,height,v.y)
+func waypoint(i:int)->Vector2:
+ return BERTH[i] if i<3 else GROUNDS[i-3]
 func dist(i:int):
- return point.distance_to(BERTH[i])
+ return point.distance_to(waypoint(i))
+func fishing_zone():
+ for i in GROUNDS.size():
+  if point.distance_to(GROUNDS[i])<=CAST_RADIUS:return i+2
+ return 1 if point.distance_to(CENTER)>BAY_RADIUS else 0
 func find_nearby():
  var best=RANGE
  nearest=-1
@@ -77,7 +92,7 @@ func unmoor():
  if m>=0:
   point=BERTH[m]+OFFING
   course=PI
-  if target!=m:course=angle(BERTH[target]+Vector2(0,6)-point)
+  if target!=m:course=angle(waypoint(target)+(Vector2(0,6) if target<3 else Vector2.ZERO)-point)
   moored=-1
   cooldown=1.27
  steering=true
@@ -121,14 +136,15 @@ func chart_path(i):
  if legs.is_empty():return []
  if moored>=0:legs.push_front(origin)
  legs.push_front(point)
- legs.append(BERTH[i])
+ if i<3:legs.append(BERTH[i])
  return legs
 
 func plan():
  return path_between(point,target)
 
 func path_between(origin:Vector2,destination:int):
- var goal=BERTH[destination]+Vector2(0,5.34)
+ var goal=waypoint(destination)
+ if destination<3:goal+=Vector2(0,5.34)
  if clear_path(origin,goal):return [goal]
  var nodes=[origin,goal]
  for c in obstacles:
@@ -183,7 +199,7 @@ func tick(dt,gas=0.,rudder=0.,fast=false):
   var finish=route.size()==1
   var v=route[0]-point
   var d=v.length()
-  if finish and (d<.93 or (dist(target)<7.46 and point.y>BERTH[target].y+1.53)):
+  if finish and (d<.93 or (target<3 and dist(target)<7.46 and point.y>BERTH[target].y+1.53)):
    approach=true
    speed=0.
    turn=0.
@@ -204,11 +220,21 @@ func tick(dt,gas=0.,rudder=0.,fast=false):
   var q=point+forward()*dt*speed
   if valid(q):
    point=q
+  elif not cruise:
+   # Keep the tangential motion on a glancing hit, without cutting through a second reef.
+   boundary=true
+   var motion=q-point
+   for c in obstacles:
+    if q.distance_to(c[0])<c[1]-.01:
+     var normal=c[0].direction_to(point)
+     var slide=motion.slide(normal)
+     if valid(point+slide):point+=slide
+     speed*=slide.length()/maxf(.00001,motion.length())
+     break
   else:
    speed=0.
-   if cruise:
-    route=plan()
-    if route.is_empty():cancel_cruise()
+   route=plan()
+   if route.is_empty():cancel_cruise()
    boundary=true
  find_nearby()
 

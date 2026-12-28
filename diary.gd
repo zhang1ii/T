@@ -109,7 +109,7 @@ func persist():
  return ok
 func journal(nav,evening):
  sunset=evening
- target=nav.target
+ if nav.target<3:target=nav.target
  # At sea the last safe berth remains the return point.
  if nav.moored>=0:place=nav.moored
  return persist()
