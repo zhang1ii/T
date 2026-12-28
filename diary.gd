@@ -15,6 +15,7 @@ var meals=0
 var coffees=0
 var first_day=true
 var place=-1
+var tern=false
 var target=0
 var sunset=false
 var film=[]
@@ -70,6 +71,7 @@ func read(path)->bool:
  film=photos
  chapter=int(d.chapter)
  place=int(d.place)
+ tern=place>0 and d.get("tern",false)==true
  visited=int(d.visited)
  target=int(d.target)
  visits=int(d.visits)
@@ -90,7 +92,7 @@ func persist():
  if read_only:return true
  if not ok:return false
  var path=base+"voyage.json"
- var out={"bag":bag,"v":1,"chapter":chapter,"place":place,"visited":visited,"target":target,"visits":visits,"meal":meals,"coffee":coffees,"film":film,"gift":gift,"choice":choice,"sunset":sunset,"species":species,"serial":serial,"notes":actor_notes,"family":family}
+ var out={"tern":tern,"bag":bag,"v":1,"chapter":chapter,"place":place,"visited":visited,"target":target,"visits":visits,"meal":meals,"coffee":coffees,"film":film,"gift":gift,"choice":choice,"sunset":sunset,"species":species,"serial":serial,"notes":actor_notes,"family":family}
  var fh=FileAccess.open(path+".next",FileAccess.WRITE)
  if fh==null:
   ok=false
@@ -111,7 +113,9 @@ func journal(nav,evening):
  sunset=evening
  if nav.target<3:target=nav.target
  # At sea the last safe berth remains the return point.
- if nav.moored>=0:place=nav.moored
+ if nav.moored>=0:
+  place=nav.moored
+  tern=nav.tern
  return persist()
 func land(n):
  place=n

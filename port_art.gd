@@ -1,6 +1,7 @@
 extends Node3D
 const PACK=preload("res://assets/harbor.glb")
 const QUAY=preload("res://assets/mana.glb")
+const PIER_LANTERN=preload("res://assets/pier_lantern.glb")
 const SHORE=preload("res://shore.gdshader")
 var title_font=SystemFont.new()
 var island=preload("res://island.gd").new()
@@ -27,6 +28,7 @@ var bell_time=8.
 var chime=AudioStreamPlayer3D.new()
 var needle
 var launch
+var tern=preload("res://tern.gd").new()
 var print_image
 var absent
 var poles=[]
@@ -104,6 +106,7 @@ func setup(game):
    var p=spawn(k,root)
    p.lod_bias=2.1 if i or k in ["Jetty","Store","Slipway"] else .89
    p.extra_cull_margin=1.56
+ add_pier_lanterns()
  piers[0].add_child(island)
  island.build(self)
  bridge=spawn("Gangway",self)
@@ -145,6 +148,8 @@ func setup(game):
  family_print.position=Vector3(0,.006,.0031)
  print_mount.add_child(family_print)
  launch=spawn("Homebird",self)
+ add_child(tern)
+ tern.setup(self)
  launch_from=nav.BERTH[1]+Vector2(7.85,-3.04)
  launch_to=nav.BERTH[0]+Vector2(9.68,-9.104)
  pier_cove=nav.BERTH[2]+Vector2(5.62,-6.99)
@@ -226,6 +231,15 @@ func letters(parent,p,txt,scale,colr=MW,stroke=1):
  parent.add_child(l)
  return l
 const MW=Color("f7efcf")
+func add_pier_lanterns():
+ # Jetty pile positions and oak cap height from mana.py.
+ for x in [-1.613,1.613]:
+  for z in [-3.724,-6.728]:
+   var lamp=PIER_LANTERN.instantiate()
+   piers[0].add_child(lamp)
+   lamp.position=Vector3(x,.907+.046+.011*.5,z)
+   lamp.get_node("Lens").material_override=mats.Bulb
+   light_at(lamp,Vector3(0,.167,0),2.35,.78,Color("ffbf79"))
 func light_at(parent,p,range_,en,color):
  var l=OmniLight3D.new()
  l.position=p
@@ -410,7 +424,7 @@ func refresh():
  family_print.visible=diary.family!="" and diary.photo(diary.family)!=null
  print_mount.visible=family_print.visible
  if family_print.visible:family_print.material_override.albedo_texture=diary.photo(diary.family)
- bridge.visible=nav.moored>=0
+ bridge.visible=nav.moored>=0 and not nav.tern
  if bridge.visible:bridge.position=piers[nav.moored].position
 func position_at(place):
  return [launch_to,launch_from,pier_cove][place]
@@ -465,6 +479,7 @@ func tick(dt):
  island.tick(g.clock)
  vent.rotation.y=g.clock*1.547
  update_tug(dt)
+ if not nav.tern:tern.float_at(g)
  bell_time+=dt
  if bell_time<4.4:bell.rotation.z=.52*sin(bell_time*11.18)*exp(-bell_time*1.76)
  throttle.rotation.x=lerpf(throttle.rotation.x,-.81*clampf(nav.speed/nav.BOOST_SPEED,-.68,1.),1.-exp(-dt*5.3))

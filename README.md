@@ -12,6 +12,14 @@
 
 靠近人物，看向对方按 **E** 打招呼。听到短促的语气声后，中文字幕会自行往下接，也可以按 **E** 略过一句，或转身走开。随时可以出海。岛上的民居暂时不能入内，远处的岛群可绕行，暂时无法登陆。驶出近海后，Tab 海图自动切换到外海视图，可选择返航港口。
 
+## 换乘燕鸥号
+
+在玛纳靠岸后，沿跳板走到左侧绳栏旁，看向蓝白色燕鸥号的驾驶舱，出现「驾驶燕鸥号」时按 **E**。抬头瞄准舱顶灯按 **E** 可单独开关探照灯。
+
+- **W / S** 前进、倒船，**A / D** 转向，**Shift** 加速。**Z** 切换近、远两档船尾跟随距离，鼠标环顾四周，**L** 开关探照灯。
+- **Tab** 选航点，**空格** 切换领航。**X** 停船到船尾，**G** 抛竿，远离泊位时按 **E** 重新掌舵。
+- 靠近码头按 **E** 上岸。科罗和奥诺可在栈桥尽头面向船头按 **E** 再出发。回到玛纳后默认回到木筏，两艘船都可选择。海上退出仍从上次安全靠泊处恢复。
+
 ## 一趟钓鱼小航程
 
 1. 在起点站上甲板，按 **G** 抛竿。浮漂下沉、出现「咬钩了」时，在 2.6 秒内再按 **G** 或点鼠标左键。按 Esc 或右键可收线。空竿没有损失。
@@ -87,6 +95,7 @@ godot --headless --import
 godot --headless --script 开发工具/pilot_test.gd
 godot --headless --script 开发工具/offshore_test.gd
 godot --headless --fixed-fps 30 --script 开发工具/fishing_test.gd -- sandbox
+godot --headless --fixed-fps 30 --script 开发工具/tern_test.gd -- sandbox
 godot --headless --fixed-fps 30 --script 开发工具/beach_test.gd -- sandbox
 godot --headless -- sandbox checks
 ```

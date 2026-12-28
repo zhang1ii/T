@@ -75,6 +75,9 @@ func _ready():
  diary.start(sandbox)
  nav.target=diary.target
  if diary.place>=0:nav.moor(diary.place)
+ if diary.tern:
+  nav.tern=true
+  pos=Vector2(0,-4.32)
  font.font_names=PackedStringArray(["Noto Sans SC","Noto Sans CJK SC","DengXian","Microsoft YaHei UI"])
  font.font_weight=530
  get_tree().auto_accept_quit=false
@@ -109,11 +112,9 @@ func _ready():
  env.adjustment_saturation=1.013
  add_child(world)
  light.shadow_enabled=true
- light.directional_shadow_max_distance=99.
- light.directional_shadow_mode=DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
- light.directional_shadow_split_1=.062
- light.directional_shadow_split_2=.198
- light.directional_shadow_split_3=.461
+ light.directional_shadow_max_distance=56.
+ light.directional_shadow_mode=DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+ light.directional_shadow_split_1=.21
  light.directional_shadow_blend_splits=true
  light.shadow_bias=.027
  light.shadow_normal_bias=.59
@@ -334,10 +335,7 @@ func surface_y(p:Vector2):
    y+=amplitude*sin(phase)
    if not j:offset+=Vector2(w.x,w.y)*(.61*amplitude*cos(phase))
   q=p-offset
- if surf.active:
-  var r=p.distance_to(surf.run.point())
-  y+=surf.run.swell(p)*(1.-smoothstep(46.,86.,r))
- return y
+ return y+surf.sea.swell(p,clock)
 
 func set_window_label():
  get_window().title="漂流小镇   •   MANA"
@@ -346,18 +344,27 @@ func set_window_label():
 func place_raft():
  var face=nav.forward()
  var side=Vector2(-face.y,face.x)
- var left=height(nav.point-side*1.88)
- var right=height(nav.point+side*1.88)
- var bow=height(nav.point+face*2.36)
- var stern=height(nav.point-face*2.36)
+ var half_beam=1.09 if nav.tern else 1.88
+ var length_sample=2.67 if nav.tern else 2.36
+ var left=height(nav.point-side*half_beam)
+ var right=height(nav.point+side*half_beam)
+ var bow=height(nav.point+face*length_sample)
+ var stern=height(nav.point-face*length_sample)
  var anchoring=.088 if nav.moored>=0 else 1.
  var throttle=clampf(absf(nav.speed)/nav.BOOST_SPEED,0.,1.)
  var tilt=clampf(nav.speed*nav.turn*.0045,-.043,.043)
  var chop=anchoring*(1.-.4*throttle)
  var target_y=(left+right+bow+stern)*.25*chop
- raft.position=nav.world(nav.point,.414+target_y)
+
  bob=Basis.from_euler(Vector3((bow-stern)*.205*chop+.027*throttle,0,(right-left)*.245*chop-tilt))
- raft.basis=Basis(Vector3.UP,nav.course)*bob
+ var plane=Transform3D(Basis(Vector3.UP,nav.course)*bob,nav.world(nav.point,.414+target_y))
+ if nav.tern:
+  # Keep the wooden raft at its own berth, including the wheel, radio and lights.
+  raft.transform=Transform3D(Basis.IDENTITY,nav.world(nav.BERTH[0],.414))
+  site.tern.sail(self,plane,throttle)
+ else:raft.transform=plane
+ voyage.motor.global_position=plane*Vector3(0,.01,2.77)
+ sea_mat.set_shader_parameter("pilot_boat",nav.tern)
  var center=surf.run.point() if surf.active else nav.point
  ocean_mesh.position=nav.world(center)
  sea_mat.set_shader_parameter("sea_center",center)
@@ -365,7 +372,7 @@ func place_raft():
  sea_mat.set_shader_parameter("hull",nav.point if raft.visible else Vector2(9999.,9999.))
  sea_mat.set_shader_parameter("bow",face)
  sea_mat.set_shader_parameter("throttle",throttle)
- sea_mat.set_shader_parameter("raft_plane",Vector4(raft.global_basis.y.x,raft.global_basis.y.y,raft.global_basis.y.z,raft.position.y))
+ sea_mat.set_shader_parameter("raft_plane",Vector4(plane.basis.y.x,plane.basis.y.y,plane.basis.y.z,plane.origin.y))
  if lit:
   var variation=sin(clock*7.31)*.049+sin(clock*24.736)*.053+sin(clock*10.812)*.036
   lantern.light_energy=.45*(1.+variation)
@@ -375,6 +382,8 @@ func place_raft():
   if mats.has(k):mats[k].set_shader_parameter("clock",clock)
 
 func walkable(p:Vector2)->bool:
+ if nav.aboard_tern():return site.tern.on_deck(p)
+ if nav.tern and p.y> -3.96:return false
  return nav.walkable(p)
 func move_player(dt):
  var wish=Vector2.ZERO
@@ -400,6 +409,9 @@ func move_player(dt):
    planks.pitch_scale=randf_range(.876,1.05)
    planks.volume_db=(-21. if low else -16.)-(5.92 if sand else 0.)
    planks.play()
+ if nav.aboard_tern():
+  site.tern.view(self,dt)
+  return
  var sway=0. if stable else vel.length()*.011*sin(pace)
  var shore=smoothstep(2.24,3.8,-pos.y) if nav.moored>=0 else 0.
  var gangway=.072*smoothstep(2.29,2.77,-pos.y)*(1.-smoothstep(3.38,3.845,-pos.y)) if nav.moored>=0 else 0.
@@ -430,15 +442,19 @@ func _process(delta):
  place_raft()
  birds.position=nav.world(nav.point*.63)
  birds.tick(clock,flow,not muted and not quiet and flow>0.)
+ surf.sea.update(surf.run.point() if surf.active else nav.point)
  if surf.active:surf.render(flow)
- else:move_player(dt)
+ else:
+  move_player(dt)
+  surf.on_deck()
  site.tick(flow)
- if not surf.active:pod.tick(flow)
+ if not surf.active or pod.age>=0.:pod.tick(flow)
  voyage.tick(dt)
- if not surf.active:body.tick(dt)
+ body.visible=not surf.active and not nav.aboard_tern()
+ if body.visible:body.tick(dt)
  else:body.page_hands()
  reflection.tick()
-func leave_scene():
+func leave_scene(exit_code=0):
  if leaving:return
  leaving=true
  Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
@@ -457,7 +473,7 @@ func leave_scene():
  reflection.detach()
  raft.queue_free()
  await get_tree().process_frame
- get_tree().quit()
+ get_tree().quit(exit_code)
 
 func _notification(what):
  if what==NOTIFICATION_WM_CLOSE_REQUEST and is_inside_tree() and is_node_ready():

@@ -70,6 +70,8 @@ func accept(mesh):
  for i in mesh.get_surface_count():
   var src=mesh.surface_get_material(i)
   if src.resource_name not in ["Coco","DryHusk"]:mesh.surface_set_material(i,library_material(src.resource_name))
+func ground_cover(key):
+ return key.begins_with("Tuft") or key.begins_with("Bloom") or key.begins_with("Arum") or key.begins_with("Fern") or key.begins_with("Calathea")
 func build(port):
  g=port.g
  var pack=LIB.instantiate()
@@ -89,7 +91,10 @@ func build(port):
   t=t*Basis.from_scale(Vector3(row[5],row[7],row[6]))
   var place=Transform3D(t,Vector3(x,row[3],-y))
   var region=label
-  if label.begins_with("Tree") or label.begins_with("Shrub") or label.begins_with("Palm") or label.begins_with("Stone"):
+  # Cull low plants by patch instead of keeping the whole island in one batch.
+  if ground_cover(label):
+   region+="_"+str(floori(x/16.))+"_"+str(floori(y/16.))
+  elif label.begins_with("Tree") or label.begins_with("Shrub") or label.begins_with("Palm") or label.begins_with("Stone"):
    region+="_"+str(floori((x+38.)/24.))+"_"+str(floori(y/31.))
   if not sectors.has(region):sectors[region]=[]
   sectors[region].append([place,row[8]])
@@ -111,7 +116,12 @@ func build(port):
   batch.extra_cull_margin=.57
   batch.lod_bias=.92
   if key.begins_with("Palm"):batch.lod_bias=2.1
-  if key.begins_with("Tuft") or key.begins_with("Bloom") or key in ["Conch","Crag"]:
+  if ground_cover(key):
+   batch.visibility_range_end=26.
+   batch.visibility_range_end_margin=3.
+   batch.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+   batch.lod_bias=.65
+  elif key in ["Conch","Crag"]:
    batch.visibility_range_end=49.
    batch.visibility_range_end_margin=3.0
    batch.lod_bias=.712

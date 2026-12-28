@@ -105,7 +105,7 @@ func setup(game):
  g.dimmer.mouse_filter=Control.MOUSE_FILTER_IGNORE
  g.camera.add_child(kit)
  kit.setup(self)
- g.raft.add_child(motor)
+ g.add_child(motor)
  motor.position=Vector3(0,.01,2.77)
  motor.stream=loop(DRIVER)
  motor.unit_size=3.
@@ -230,6 +230,16 @@ func reset_position():
  g.yaw=0.
  g.pitch=-.141
  g.eye=1.57
+ if nav.tern:
+  if nav.moored>=0:g.pos=Vector2(0,-4.32)
+  else:stern_position()
+func stern_position():
+ g.pos=Vector2(-.23,1.43)
+ g.pitch=-.16
+ g.yaw=-PI*.5
+func helm_view():
+ g.yaw=0.
+ g.pitch=-.31
 func drive(dt):
  if not nav.steering or dt<=0 or panel or camera_mode or g.changing_seat:return
  var rudder=0.
@@ -254,7 +264,6 @@ func drive(dt):
   gate=3.
 func tick(dt):
  fishing.tick(dt)
- g.surf.hint_time=maxf(.0,g.surf.hint_time-dt)
  first-=dt
  left-=dt
  remain-=dt
@@ -281,13 +290,13 @@ func tick(dt):
  kit.update(dt)
  if not g.leaving:hud.queue_redraw()
 func choose_stop(i,depart=false):
- if i<0 or i>=3+nav.GROUNDS.size():return
+ if i<0 or i>=nav.DESTINATIONS:return
  nav.target=i
  if nav.cruise:nav.cancel_cruise()
  show(0)
  save()
  corner_meter=5.
- if i>=3 and not depart:say("已标记 "+nav.SHOALS[i-3]+"   ·   Tab 展开海图，按空格领航")
+ if i>=3 and not depart:say("已标记 "+nav.sea_name(i)+"   ·   Tab 展开海图，按空格领航")
  if depart and nav.moored!=i and g.pos.y> -2.35:
   if nav.steering:
    if not nav.autopilot():say("航道受阻")
@@ -323,6 +332,15 @@ func find_action():
   else:action="stop"
   return
  var p=g.pos
+ if g.surf.spot:
+  var board=g.surf.waiting_board.global_position
+  candidate("surf","上板冲浪",board,8.6,.83)
+  if action=="surf":return
+ if nav.aboard_tern():
+  action="dock" if nav.nearest>=0 and nav.cooldown<=0. else "drive"
+  return
+ if nav.tern:
+  candidate("board","驾驶燕鸥号",site.tern.hull.to_global(Vector3(0,1.3,2.13)),4.5,.73)
  if p.y> -2.42:
   candidate("radio","收听",g.raft.to_global(Vector3(-1.29,.715,-1.052)),2.29,.927)
   candidate("lamp","熄灯" if g.lit else "点灯",g.lantern.global_position,2.09,.951)
@@ -348,12 +366,14 @@ func find_action():
   0:
    var room=nav.studio_local(p)
    if room.y> -2. and absf(room.x)<2.5:
-    candidate("surf","冲浪",site.studio_root.to_global(Vector3(-1.119,1.935,-1.911)),3.68,.88)
+    candidate("mark_surf","标记南湾长浪",site.studio_root.to_global(Vector3(-1.119,1.935,-1.911)),3.68,.88)
    var merchant=site.people.things[0]
    if merchant.Root.visible and site.people.last_status in [0,1,2]:
     candidate("sina","西娜",merchant.Head.global_position+Vector3(0,-.157,0),3.619,.81)
    if diary.chapter>=4 and site.print_image.visible:candidate("review","照片",site.print_image.global_position,2.092,.94,.037)
    if diary.chapter>=3 and site.people.last_status==2:candidate("guest","马努",site.people.things[1].Head.global_position-Vector3.UP*.155,3.54,.764)
+   candidate("board","驾驶燕鸥号",site.tern.hull.to_global(Vector3(.72,1.68,.06)),4.65,.78)
+   candidate("tern","关闭探照灯" if site.tern.spot.visible else "点亮探照灯",site.tern.spot.global_position,4.95,.987,.08)
    candidate("table","坐下",o+Vector3(4.619,.498,-8.497),2.112,.87)
    candidate("strand","坐下",o+Vector3(16.951,.862,-21.399),2.38,.861)
    if site.bell_time>.75:
@@ -377,13 +397,18 @@ func use():
   return
  find_action()
  match action:
+  "board":transition("board")
   "drive":transition("drive")
-  "surf":transition("surf")
+  "surf":g.surf.begin()
+  "mark_surf":
+   choose_stop(nav.FIRST_BREAK)
+   say("已在海图标记南湾长浪   ·   回船后按 Tab 查看航线",4.)
   "stop":transition("stop")
   "dock":transition("dock",nav.nearest)
   "stand":transition("stand")
   "sina","keeper","guest","radio","pair":talk(action)
   "ring":site.ring_bell()
+  "tern":site.tern.toggle()
   "invite":
    site.ring_bell()
    talk("invite")
@@ -417,9 +442,9 @@ func transition(which,k=-1):
  if g.leaving:return
  g.vel=Vector2.ZERO
  match which:
-  "surf":g.surf.begin()
-  "surf_back":g.surf.leave(k==1)
-  "drive","cruise":
+  "surf_back":g.surf.leave()
+  "drive","cruise","board":
+   if which=="board":nav.tern=true
    var here=nav.moored
    if here==0 and diary.actor_notes==1:
     diary.actor_notes=2
@@ -445,6 +470,9 @@ func transition(which,k=-1):
    g.eye=1.48
    g.sitting=false
    pose=0
+   if nav.tern:
+    helm_view()
+    say("燕鸥号   ·   W / S 前进倒船   A / D 转向   Z 调整跟船距离   L 探照灯",4.6)
    if which=="cruise":nav.autopilot()
    save()
   "stop":
@@ -458,12 +486,20 @@ func transition(which,k=-1):
    say(fishing.zone_name(zone)+"   ·   G 抛竿    B 背包    Tab 返航",4.8)
    g.pos=Vector2(.065,1.445)
    g.eye=1.57
+   if nav.tern:stern_position()
+   var reef=g.surf.sea.nearby(nav.point)
+   if reef:
+    if nav.target>=nav.FIRST_BREAK:nav.target=diary.target
+    g.surf.face_board(reef)
+    say(reef.NAMES[reef.index]+"   ·   看向船边的长板，按 E 下水",4.4)
   "dock":
    if k>=0 and k<=2:
     nav.moor(k)
     sound(BERTH,-9.6)
     reset_position()
-    g.pos=Vector2(.045,.296)
+    g.pos=Vector2(0,-4.32) if nav.tern else Vector2(.045,.296)
+    if nav.tern:say("已上岸   ·   回到栈桥尽头，面向燕鸥号按 E 出海")
+    elif k==0:say("左侧栈桥看向燕鸥号按 E 换船，或回木筏掌舵",4.)
     g.pitch=-.109
     if k==0 and diary.chapter>=3:
      if diary.actor_notes in [2,3]:diary.actor_notes=4 if diary.family!="" else 1
@@ -833,7 +869,7 @@ func input(event):
    show(0 if panel==ALBUM else ALBUM)
    return
   if panel==MAP:
-   if k>=KEY_1 and k<=KEY_5:choose_stop(k-KEY_1,nav.steering)
+   if k>=KEY_1 and k<=KEY_7:choose_stop(k-KEY_1,nav.steering)
    elif k in [KEY_SPACE,KEY_ENTER,KEY_E]:
     var index=kit.chart.hovered
     choose_stop(index if index>=0 else nav.target,true)
@@ -855,8 +891,6 @@ func input(event):
  match k:
   KEY_B:show(BAG)
   KEY_G:fishing.cast()
-  KEY_Y:
-   if not in_talk and not camera_mode:transition("surf")
   KEY_H,KEY_F1:show(HELP)
   KEY_ESCAPE:
    if camera_mode:toggle_camera()
@@ -865,7 +899,12 @@ func input(event):
   KEY_J:show(ALBUM)
   KEY_Q:toggle_camera()
   KEY_T:sunset()
-  KEY_L:g.set_lamp(not g.lit)
+  KEY_L:
+   if nav.tern:site.tern.toggle()
+   else:g.set_lamp(not g.lit)
+  KEY_Z:
+   if nav.aboard_tern() and nav.steering and not camera_mode:
+    site.tern.wide_view=not site.tern.wide_view
   KEY_I:
    g.rocks.visible=not g.rocks.visible
    g.sea_mat.set_shader_parameter("land",g.rocks.visible)
@@ -886,12 +925,13 @@ func input(event):
    elif nav.steering:
     if nav.cruise:nav.cancel_cruise()
     elif nav.autopilot():g.paused_motion=false
+   elif nav.aboard_tern():transition("cruise")
    elif g.sitting:transition("stand")
    elif g.pos.y> -2.35:transition("seat",1)
    elif action in ["lounge","table","strand"]:use()
   KEY_X:
    if nav.steering:transition("stop")
   KEY_F2:hidden=not hidden
-  KEY_1,KEY_2,KEY_3,KEY_4,KEY_5:
+  KEY_1,KEY_2,KEY_3,KEY_4,KEY_5,KEY_6,KEY_7:
    if not camera_mode:choose_stop(k-KEY_1,nav.steering)
 

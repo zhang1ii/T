@@ -19,11 +19,11 @@ func setup(scene):
  env.reflected_light_source=Environment.REFLECTION_SOURCE_DISABLED
  target=SubViewport.new()
  target.name="ReflectedWaterfront"
- target.size=Vector2i(832,468)
+ target.size=Vector2i(576,324)
  target.world_3d=g.get_world_3d()
  target.transparent_bg=true
  target.gui_disable_input=true
- target.mesh_lod_threshold=5.81
+ target.mesh_lod_threshold=9.0
  target.positional_shadow_atlas_size=0
  target.render_target_update_mode=SubViewport.UPDATE_DISABLED
  add_child(target)
@@ -37,6 +37,10 @@ func setup(scene):
  mirror.current=true
  for node in g.site.find_children("*","VisualInstance3D",true,false):
   if node is MeshInstance3D or node is MultiMeshInstance3D:
+   # Small ground cover is obscured by the shoreline in the water reflection.
+   if node is MultiMeshInstance3D:
+    if node.visibility_range_end>0. or node.name.begins_with("Shrub") or node.name.begins_with("Stone"):continue
+   if node.name in ["Fittings","ShoreDetails","Village1","Village2","Village3","Village4","Village5"]:continue
    node.set_layer_mask_value(WATER_VIEW,true)
  g.sea_mat.set_shader_parameter("port_view",target.get_texture())
  tick()
@@ -59,7 +63,7 @@ func tick():
   target.render_target_update_mode=SubViewport.UPDATE_ALWAYS if enabled else SubViewport.UPDATE_DISABLED
  if not visible:return
  var width=g.get_viewport().get_visible_rect().size.aspect()
- var sz=Vector2i(clampi(roundi(448.*width),384,1264),448)
+ var sz=Vector2i(clampi(roundi(324.*width),288,912),324)
  if target.size!=sz:target.size=sz
  env.ambient_light_energy=.398 if g.evening else .804
  var view=g.camera.global_basis

@@ -45,14 +45,20 @@ func legend(i):
 func offshore():
  return n.point.distance_to(n.CENTER)>n.BAY_RADIUS
 func fishing_row(i):
- if offshore():return Rect2(68,602+i*83,356,73)
- return Rect2(77,339+i*83,242,73)
+ if offshore():return Rect2(68,514+i*70,354,61)
+ return Rect2(77,338+i*69,257,59)
+func break_row(i):
+ return fishing_row(n.GROUNDS.size()+i)
+func port_row(i):
+ return Rect2(68,257+i*85,354,75)
 func pick(pt):
  for i in n.GROUNDS.size():
   if fishing_row(i).has_point(pt):return i+3
+ for i in n.Break.NAMES.size():
+  if break_row(i).has_point(pt):return n.FIRST_BREAK+i
  if offshore():
   for i in 3:
-   if Rect2(68,310+i*110,340,90).has_point(pt):return i
+   if port_row(i).has_point(pt):return i
   return -1
  for i in 3:
   var q=plot(n.BERTH[i])
@@ -197,12 +203,20 @@ func _draw():
   var ink_color=ROSE if selected else GREEN
   draw_rect(row,ink_color,false,2.)
   word(row.get_center(),"%d  %s  %d m"%[i+4,n.SHOALS[i],roundi(n.dist(i+3))],26 if offshore() else 22,ink_color)
+ for i in n.Break.NAMES.size():
+  var row=break_row(i)
+  var slot=n.FIRST_BREAK+i
+  var ink_color=ROSE if (hovered if hovered>=0 else n.target)==slot else INK
+  draw_rect(row,CREAM)
+  draw_rect(row,ink_color,false,2.)
+  word(row.get_center(),"%d  %s  %d m"%[slot+1,n.sea_name(slot),roundi(n.dist(slot))],26 if offshore() else 22,ink_color)
+  wave(row.get_center()+Vector2(-42,18),84,ink_color)
  if offshore():
   draw_offshore()
   return
  for j in range(71):
   var p=Vector2(rng.randf_range(92,1597),rng.randf_range(77,956))
-  if (p.x<488 and p.y<518) or (p.x<433 and p.y>636) or (p.x>1240 and p.y>699):continue
+  if (p.x<488 and p.y<625) or (p.x<433 and p.y>636) or (p.x>1240 and p.y>699):continue
   if p.distance_to(plot(n.BERTH[0]))<138 or p.distance_to(plot(n.BERTH[1]))<128 or p.distance_to(plot(n.BERTH[2]))<115:continue
   word(p,str(rng.randi_range(4,23)),17,Color("37545c89"),number)
  for j in range(3):
@@ -224,7 +238,7 @@ func _draw():
  line(m+Vector2(1,119),m+Vector2(332,119),INK,2.)
  line(m+Vector2(1,125),m+Vector2(332,125),INK,.87)
  word(m+Vector2(0,157),"HARBOUR   &   APPROACHES",21,INK,number,0.)
- word(Vector2(198,307),"外海钓场  /  空格领航",22,GREEN)
+ word(Vector2(206,307),"钓场与浪区  /  空格领航",21,GREEN)
  var index=hovered if hovered>=0 else n.target
  var a=plot(n.point)
  var course=n.chart_path(index)
@@ -268,6 +282,15 @@ func _draw():
   var label=legend(i)
   word(label,n.NAMES[i],39,ROSE if active else INK,serif)
   if active:word(label+Vector2(0,40),("AT BERTH" if n.moored==i else (str(roundi(distance))+" m" if not course.is_empty() else "—")),24,ROSE,number)
+ for i in n.Break.NAMES.size():
+  var reef=n.Break.new(i)
+  var tint=ROSE if index==n.FIRST_BREAK+i else COAST
+  for j in 5:
+   var pos=plot(reef.at(46.+j*19.,.0))
+   if inner.grow(-32.).has_point(pos):
+    wave(pos-Vector2(22,0),44,tint)
+    wave(pos-Vector2(19,-7),38,tint)
+  draw_circle(plot(n.waypoint(n.FIRST_BREAK+i)),6.,tint)
  if n.moored<0:
   var f=n.forward()
   var side=Vector2(-f.y,f.x)
@@ -290,11 +313,11 @@ func draw_offshore():
  var scale_map=minf(1050./bounds.size.x,816./bounds.size.y)
  var offset=Vector2(1010,510)-bounds.get_center()*scale_map
  word(Vector2(240,150),"M A N A",54,INK,serif)
- word(Vector2(240,220),"返航港口    /    外海钓场",24)
+ word(Vector2(240,220),"港口   /   钓场   /   浪区",24)
  for i in 3:
-  var y=355+i*110
+  var y=port_row(i).get_center().y
   var col=ROSE if i==index else INK
-  draw_rect(Rect2(68,y-45,340,90),CREAM)
+  draw_rect(port_row(i),CREAM)
   word(Vector2(240,y),str(i+1)+"    "+n.NAMES[i]+"   "+n.HINTS[i],29,col)
  for reef in n.REEFS:
   draw_circle(offset+reef[0]*scale_map,maxf(3.,reef[1]*scale_map),LAND)
@@ -308,7 +331,12 @@ func draw_offshore():
   draw_arc(buoy,maxf(11.,n.CAST_RADIUS*scale_map),0,TAU,32,GREEN,3.)
   draw_circle(buoy,6.,ROSE)
   word(buoy+Vector2(0,-38),str(i+4)+"  "+n.SHOALS[i],24,GREEN)
- word(Vector2(240,791),("航程   %d m"%roundi(distance)) if course else "暂无航线",26,ROSE)
+ for i in n.Break.NAMES.size():
+  var reef=n.Break.new(i)
+  var tint=ROSE if index==n.FIRST_BREAK+i else COAST
+  var at=offset+reef.at(48.,0.)*scale_map
+  for j in 3:wave(at+reef.line*21*j-Vector2(10.,.0),32.,tint)
+ word(Vector2(240,809),("航程   %d m"%roundi(distance)) if course else "暂无航线",26,ROSE)
  var a=offset+n.point*scale_map
  var f=n.forward()
  var side=f.orthogonal()

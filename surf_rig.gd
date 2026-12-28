@@ -25,6 +25,10 @@ var pressure=0.
 var drive=0.
 var gaze=0.
 var time=0.
+var joints={}
+var prone=1.
+var paddling=0.
+var stroke=0.
 var leash=ImmediateMesh.new()
 var frame_origin=Vector3.ZERO
 
@@ -52,6 +56,7 @@ func setup(host):
  spine=skeleton.find_bone("Spine")
  neck=skeleton.find_bone("Neck")
  for i in skeleton.get_bone_count():
+  joints[String(skeleton.get_bone_name(i))]=i
   var name_=skeleton.get_bone_name(i).get_slice("_",0)
   var rate=25.
   if name_ in ["Clavicle","UpperArm"]:rate=18.
@@ -91,11 +96,6 @@ func setup(host):
  line.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
  add_child(line)
 
-func make_float(holder):
- var buoy=marker.duplicate()
- holder.add_child(buoy)
- return buoy
-
 func layer(key,t,amount=1.,repeat=true):
  if amount<=.0001:return
  var clip=clips[key]
@@ -108,11 +108,56 @@ func layer(key,t,amount=1.,repeat=true):
   var q=anim.rotation_track_interpolate(id,t) if id>=0 else skeleton.get_bone_rest(i).basis.get_rotation_quaternion()
   target[i]=q if amount>=1. else target[i].slerp(q,amount)
 
+# The imported actions start on two feet. Before the catch, lay the same
+# skeleton on its board and alternate the reach, pull and recovery of each arm.
+func fold(index,frame,amount):
+ target[index]=target[index].slerp(frame.get_rotation_quaternion(),amount)
+
+func paddle_pose(amount,press):
+ var rocking=.087*paddling*sin(stroke)
+ var arch=.11+.008*sin(time*2.2)+press*.14
+ var pitch=Basis(Vector3.RIGHT,-PI*.5)
+ center=center.lerp(Vector3(.0,.19+press*.088,.106-press*.076),amount)
+ fold(hips,pitch,amount)
+ for part in [spine,joints.Ribs,joints.Chest]:
+  fold(part,Basis(Vector3.RIGHT,arch)*Basis(Vector3.UP,rocking/3.),amount)
+ fold(neck,Basis(Vector3.RIGHT,.48-.2*press),amount)
+ fold(joints.Head,Basis(Vector3.RIGHT,.40-.15*press),amount)
+ var chest=Basis(Vector3.RIGHT,-PI*.5+3.*arch)*Basis(Vector3.UP,rocking)
+ for i in 2:
+  var side=i*2.-1.
+  var suffix="_L" if i==0 else "_R"
+  var phase=stroke+PI*i
+  var leg=legs[i]
+  fold(leg.upper,Basis(Vector3.RIGHT,.07)*skeleton.get_bone_rest(leg.upper).basis,amount)
+  fold(leg.lower,Basis(Vector3.RIGHT,-.16+.072*sin(phase)*paddling),amount)
+  fold(leg.foot,Basis(Vector3.RIGHT,-1.17)*skeleton.get_bone_rest(leg.foot).basis,amount)
+  var collar=joints["Clavicle"+suffix]
+  var upper=joints["UpperArm"+suffix]
+  var lower=joints["Forearm"+suffix]
+  var wrist=joints["Wrist"+suffix]
+  var hand=joints["Hand"+suffix]
+  var reach=Vector3(side*(.205-.143*sin(phase)),-.22-.252*sin(phase),-.426*cos(phase))
+  var rest=Vector3(side*.13,-.247,-.12)
+  reach=rest.lerp(reach,paddling).lerp(Vector3(side*.052,-.47,.14),press).limit_length(.55)
+  var elbow=g.body.joint(Vector3.ZERO,reach,Vector3(side*.78,1.,.43),.288,.272)
+  # Swing from the outstretched arm, then bend about the elbow. Using
+  # world down for both would flip the wrist at the top of a stroke.
+  var out=Vector3.RIGHT*side
+  var bind=Basis(Vector3.BACK,side*.881)*skeleton.get_bone_global_rest(upper).basis
+  var arm=Basis(Quaternion(out,elbow.normalized()))*bind
+  var fore=Basis(Quaternion(elbow.normalized(),(reach-elbow).normalized()))*arm
+  var shoulder=chest*skeleton.get_bone_global_rest(collar).basis
+  fold(collar,skeleton.get_bone_rest(collar).basis,amount)
+  fold(upper,shoulder.transposed()*arm,amount)
+  fold(lower,arm.transposed()*fore,amount)
+  fold(wrist,Basis.IDENTITY,amount)
+  fold(hand,Basis(Vector3.RIGHT,-.18),amount)
+
 func pose(run,dt,snap):
  if not snap and dt<=0.:return
  var riding=run.phase==run.Phase.RIDING
  var fallen=run.phase==run.Phase.FALLEN
- var done=run.phase==run.Phase.FINISHED
  var t=run.result_time
  var up=basis.transposed()*Vector3.UP
  var intent=g.surf.held(KEY_D,KEY_RIGHT)-g.surf.held(KEY_A,KEY_LEFT) if riding else 0.
@@ -123,12 +168,15 @@ func pose(run,dt,snap):
   pressure=0.
   gaze=0.
   time=0.
+  prone=1. if not riding else 0.
+  paddling=0.
+  stroke=0.
  balance=balance.lerp(up,1.-exp(-dt*8.3)).normalized()
  pressure=lerpf(pressure,run.bank,1.-exp(-dt*10.5))
  gaze=lerpf(gaze,intent,1.-exp(-dt*12.))
  drive=lerpf(drive,pumping,1.-exp(-dt*5.1))
  time+=dt*(.78+run.speed*.027)
- var ready=1.-smoothstep(.0,.66,run.elapsed)
+ var ready=1.-smoothstep(.0,.57,run.elapsed)
  layer("Trim",time)
  layer("Balance",run.age,ready)
  layer("Pump",time,drive*(1.-.42*absf(pressure)))
@@ -142,9 +190,6 @@ func pose(run,dt,snap):
  elif run.landing>0.:
   var recover=1.-run.landing
   layer("Air",lerpf(32.,48.,recover)/30.,1.-smoothstep(.39,1.,recover),false)
- if done:
-  var finish=t if t<2.4 else 2.4+fposmod(t-2.4,1.2)
-  layer("Celebrate",finish,smoothstep(0.,.59,t),false)
  if fallen:layer("SpillLeft" if run.fall_side<0 else "SpillRight",t,smoothstep(.0,.18,t),false)
  # The eyes lead the turn. The hips shift across the board, and the spine
  # absorbs the roll. Hands follow more slowly than the upper arms.
@@ -155,15 +200,27 @@ func pose(run,dt,snap):
  var local=target[hips].inverse()*gravity*target[hips]
  target[spine]=Quaternion.IDENTITY.slerp(local,hold*.56)*target[spine]
  target[neck]=Quaternion(Vector3.UP,-.26*(gaze-pressure)*hold)*target[neck]
+ # Press palms onto the rails just before bringing the feet forward.
+ var paddling_now=run.phase==run.Phase.PADDLING
+ var rise=smoothstep(.12,.65,run.elapsed)
+ if riding:prone=1.-rise
+ elif fallen:prone=smoothstep(.78,1.28,t)
+ elif not snap:prone=move_toward(prone,1.,dt*2.)
+ if prone>0.:
+  var moving=paddling_now and (absf(run.speed)+absf(run.paddle_speed)>.38 or g.surf.held(KEY_W,KEY_UP)>0.)
+  paddling=move_toward(paddling,1. if moving else 0.,dt*5.)
+  stroke+=dt*(.84+4.51*paddling)
+  paddle_pose(prone,smoothstep(.0,.16,run.elapsed) if riding else .0)
+  if not fallen:center.y+=.182*sin(prone*PI)
  frame_origin=center if snap else frame_origin.lerp(center,1.-exp(-dt*32.))
  for i in target.size():
   var q=target[i] if snap else smoothed[i].slerp(target[i],1.-exp(-dt*lag[i]))
   smoothed[i]=q.normalized()
   skeleton.set_bone_pose_rotation(i,smoothed[i])
- plant(hold)
+ plant(hold*(1.-prone),not fallen and prone>0.)
  fall_motion(run,t if fallen else 0.)
 
-func plant(amount):
+func plant(amount,stepping):
  var origin=frame_origin
  var pelvis=Basis(smoothed[hips])
  if amount>0.:
@@ -182,15 +239,28 @@ func plant(amount):
   var hip=origin+pelvis*leg.offset
   var heel=ANKLES[j]
   var pole=pelvis*Basis(smoothed[leg.upper]).y
+  var ankle=leg.fixed
+  if stepping:
+   # Draw the feet in under the rising hips. Solve the knee all the way
+   # through the step so the shin cannot cut through the board.
+   var toe=Vector3(leg.offset.x,.25,.885)
+   heel=toe.lerp(heel,amount)+Vector3(.064 if j==0 else .125,.084,0.)*sin(amount*PI)
+   var hinge=Vector3(.5,-.58,.64) if j==0 else Vector3(.0,.34,.94)
+   var axis=Vector3.RIGHT.lerp(hinge,smoothstep(.0,.88,amount))
+   var draw=axis.cross(heel-hip).normalized()
+   pole=draw.lerp(pole,smoothstep(.87,1.,amount))
+   var extended=Basis(Vector3.RIGHT,-PI*.5-1.26)*skeleton.get_bone_global_rest(leg.foot).basis
+   ankle=extended.slerp(ankle,amount)
   var knee=g.body.joint(hip,heel,pole,leg.a,leg.b)
   var x=(heel-hip).cross(pole).normalized()
   var thigh=(knee-hip).normalized()
   var shin=(heel-knee).normalized()
   var a=Basis(x,thigh,x.cross(thigh)).orthonormalized()
   var b=Basis(x,shin,x.cross(shin)).orthonormalized()
-  fix(leg.upper,pelvis.transposed()*a,amount)
-  fix(leg.lower,a.transposed()*b,amount)
-  fix(leg.foot,b.transposed()*leg.fixed,amount)
+  var weight=1. if stepping else amount
+  fix(leg.upper,pelvis.transposed()*a,weight)
+  fix(leg.lower,a.transposed()*b,weight)
+  fix(leg.foot,b.transposed()*ankle,weight)
 func fix(index,frame,amount):
  var q=frame.get_rotation_quaternion()
  skeleton.set_bone_pose_rotation(index,q if amount>=1. else smoothed[index].slerp(q,amount))

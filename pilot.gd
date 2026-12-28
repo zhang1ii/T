@@ -5,15 +5,20 @@ const NAMES=["MANA","KORO","ONO"]
 const HINTS=["码头","灯塔","浅滩"]
 const CODES=["01","02","03"]
 const OFFING=Vector2(0,7.23)
+const TERN_SLIP=Vector2(-4.38,-3.52)
 # Fishing grounds are sea waypoints, never berths or save locations.
 const GROUNDS=[Vector2(490,76),Vector2(-592,-1190)]
 const SHOALS=["琥珀流","白帆礁"]
+const Break=preload("res://surf_break.gd")
+const FIRST_BREAK=5
+const DESTINATIONS=7
 const CAST_RADIUS=65.
 const BAY_RADIUS=185.
 const RANGE=15.0
 const CENTER=Vector2(0,-71)
 const NORMAL_SPEED=13.0
 const BOOST_SPEED=23.0
+const TERN_BOOST=BOOST_SPEED*1.22
 # Shoreline samples from skerries.glb, including a hull clearance.
 const REEFS=[
  [Vector2(113.9,-225),21.5],[Vector2(132.5,-213.7),26.6],[Vector2(150.3,-201.1),27.1],[Vector2(168.2,-188.7),21.7],
@@ -36,6 +41,8 @@ var course=0.
 var steering=false
 var cruise=false
 var moored=-1
+# At Mana both vessels are available. Elsewhere this identifies the travelling hull.
+var tern=false
 var target=0
 var speed=0.
 var turn=0.
@@ -56,12 +63,17 @@ func _init():
   var c=BERTH[i]+Vector2(0,-7.223)
   obstacles.append([c,[9.27,10.48,8.48][i]])
   if i==0:
+   # Leave room for the raft to clear the moored pilot boat.
+   obstacles.append([BERTH[0]+TERN_SLIP+Vector2(0,2.21),4.02])
    for item in [[-4.9,-11.6,8.52],[4.9,-11.6,8.52],[9.68,-9.104,6.11],[-20.,-33.8,19.7],[-2.8,-33.5,23.28],[14.,-33.1,19.561],[25.,-32.15,15.433]]:
     obstacles.append([BERTH[0]+Vector2(item[0],item[1]),item[2]])
   if i==1:obstacles.append([BERTH[i]+Vector2(7.85,-3.04),5.74])
   if i==2:obstacles.append([BERTH[i]+Vector2(5.62,-6.99),5.66])
  obstacles.append_array(REEFS)
  find_nearby()
+
+func aboard_tern():
+ return tern and moored<0
 
 func forward()->Vector2:
  return Vector2(-sin(course),-cos(course))
@@ -70,7 +82,11 @@ func angle(dir:Vector2):
 func world(v:Vector2,height=0.)->Vector3:
  return Vector3(v.x,height,v.y)
 func waypoint(i:int)->Vector2:
- return BERTH[i] if i<3 else GROUNDS[i-3]
+ if i<FIRST_BREAK:return BERTH[i] if i<3 else GROUNDS[i-3]
+ var reef=Break.new(i-FIRST_BREAK)
+ return reef.at(Break.ANCHORAGE.x,Break.ANCHORAGE.y)
+func sea_name(i:int):
+ return SHOALS[i-3] if i<FIRST_BREAK else Break.NAMES[i-FIRST_BREAK]
 func dist(i:int):
  return point.distance_to(waypoint(i))
 func fishing_zone():
@@ -99,6 +115,7 @@ func unmoor():
  find_nearby()
 
 func moor(i):
+ if i==0:tern=false
  moored=i
  point=BERTH[i]
  course=0.
@@ -195,6 +212,9 @@ func tick(dt,gas=0.,rudder=0.,fast=false):
  if gas!=0. or rudder!=0.:cancel_cruise()
  var desired=(BOOST_SPEED if fast else NORMAL_SPEED)*gas if gas>=0 else 3.26*gas
  var helm=1.12*rudder
+ if tern:
+  desired=(TERN_BOOST if fast else 15.86)*gas if gas>=0 else 3.65*gas
+  helm*=.81
  if cruise:
   var finish=route.size()==1
   var v=route[0]-point

@@ -1,18 +1,17 @@
 extends SceneTree
-# Play through a wipeout, retry, flag run and return via real key events and the game's own update.
+# From the wheel to a natural break, into the barrel, then back to the same boat.
 var g
 var s
 var v
 var out
 var passed=0
 var problems=[]
-var held={}
 var headless
 func _initialize():call_deferred("start")
 func check(condition,label):
  if not condition:
   problems.append(label)
-  print("ISSUE ",label," ",s.run.phase," ",s.run.distance," m  u ",s.run.cross_wave)
+  print("ISSUE ",label," ",g.nav.point," ",v.action)
  else:passed+=1
 func step(n=1):
  for i in n:g._process(1./30.)
@@ -21,7 +20,6 @@ func key(code,down):
  e.physical_keycode=code
  e.pressed=down
  g._unhandled_input(e)
- held[code]=down
 func tap(code):
  key(code,true)
  key(code,false)
@@ -32,7 +30,7 @@ func settle():
  check(not g.changing_seat,"transition finished")
  step(3)
 func snap(id):
- if headless:return
+ if headless or out=="sandbox":return
  for i in 6:await process_frame
  await RenderingServer.frame_post_draw
  check(root.get_texture().get_image().save_png(out.path_join(id+".png"))==OK,"snapshot "+id)
@@ -46,106 +44,144 @@ func start():
  g=load("res://sea.tscn").instantiate()
  root.add_child(g)
  g.set_process(false)
+ g.set_process_unhandled_input(false)
  s=g.surf
  v=g.voyage
  step(5)
  check(v.action=="drive","helm remains first action")
  await snap("00_deck")
+ var n=g.nav
+ var chart=v.kit.chart
  tap(KEY_Y)
+ s.begin()
+ check(not s.active and n.point==Vector2.ZERO and not g.changing_seat,"no global launch or surf in calm water")
+ tap(KEY_TAB)
+ step(33)
+ for i in 2:check(chart.pick(chart.break_row(i).get_center())==n.FIRST_BREAK+i,"both surf rows can be selected")
+ await snap("01_chart")
+ tap(KEY_TAB)
+ step(21)
+ tap(KEY_E)
  await settle()
- check(s.active and s.run.phase==s.Ride.Phase.READY and not g.body.visible,"launch from deck")
- check(s.rig!=null and s.rig.skeleton!=null and s.rig.rider.skin!=null and s.rig.clips.has("Air"),"skinned rider and animation loaded")
- step(36)
- await snap("01_ready")
- tap(KEY_SPACE)
- step(45)
- check(s.run.phase==s.Ride.Phase.RIDING and s.run.distance>5.,"moving")
- await snap("02_ride")
- tap(KEY_P)
- var at=s.run.distance
- step(18)
- check(s.run.distance==at,"photo freeze")
- tap(KEY_P)
- key(KEY_D,true)
- step(25)
- await snap("03_warning")
- step(22)
- key(KEY_D,false)
- check(s.run.phase==s.Ride.Phase.FALLEN,"over the lip")
- await snap("04_spill")
- step(30)
- await snap("05_fallen")
- tap(KEY_SPACE)
+ tap(KEY_Y)
+ step(3)
+ check(n.steering and not s.active and not g.changing_seat,"Y does not interrupt the helm")
+ tap(KEY_6)
+ check(n.target==n.FIRST_BREAK and n.cruise,"sail to the southern break")
+ for i in 1100:
+  if g.changing_seat or not n.steering:break
+  if i==102:await snap("02_sailing")
+  step()
  await settle()
- check(s.active and s.run.distance==0. and s.run.passes==0,"retry clears run")
+ step(13)
+ var boat=n.point
+ var reef=s.sea.spots[0]
+ check(not n.steering and n.dist(n.FIRST_BREAK)<1. and reef.near(boat),"stop within paddling distance")
+ check(v.action=="surf" and v.visible_hint and s.waiting_board.visible and not s.active,"launch is an interaction with a real board")
+ check(s.sea.sheets[0].visible and s.sea.sheets[0].mesh!=null and s.sea.mist[0].visible,"wave and spray visible before launch")
+ await snap("03_arrival")
+ if not s.spot:
+  await g.leave_scene(1)
+  return
+ var board=s.board_point(reef)
+ tap(KEY_E)
+ if not s.active:
+  check(false,"board reachable")
+  await g.leave_scene(1)
+  return
+ var r=s.run
+ check(not g.body.visible and g.raft.visible and r.point().distance_to(board)<.002 and not s.waiting_board.visible,"launch on the waiting board, keep the boat")
+ check(s.rig.skeleton and s.rig.rider.skin and s.rig.clips.has("Air"),"skinned rider and animation loaded")
+ tap(KEY_SPACE)
+ step(40)
+ check(r.phase==r.Phase.PADDLING and r.landings==0 and r.s<58.,"no jump or automatic start in flat water")
+ await snap("04_waiting")
  key(KEY_W,true)
+ step(16)
+ await snap("05_paddle")
+ for i in 330:
+  if r.phase==r.Phase.RIDING:break
+  step()
+ check(r.phase==r.Phase.RIDING and n.point==boat and r.wave.y>5.,"catch a moving wave")
+ step(10)
+ await snap("06_stand")
+ step(49)
+ key(KEY_W,false)
+ step(82)
+ check(r.phase==r.Phase.RIDING and r.wave.z>.85 and r.speed>8. and r.point().distance_to(boat)>30.,"inside the barrel, in sea coordinates")
+ await snap("07_tube")
+ tap(KEY_P)
+ var at=r.point()
+ var clock_before=g.clock
  step(18)
- tap(KEY_SPACE)
- step(14)
- check(s.run.height>.45,"pop off the lip")
- var lift=s.run.vertical
- tap(KEY_SPACE)
- check(s.run.vertical==lift,"no double jump")
- await snap("06_air")
- step(22)
- check(s.run.landings==1 and s.run.height==0.,"land")
+ check(r.point()==at and g.clock==clock_before and absf(r.clock-clock_before)<.001,"freeze water and board")
  if not headless:
   var count=g.diary.film.size()
   tap(KEY_Q)
-  for i in 4:await process_frame
+  for i in 6:await process_frame
   check(g.diary.film.size()==count+1 and not v.taking and not g.diary.film[0].tower,"save ride photo")
   step(6)
- key(KEY_W,false)
+ tap(KEY_P)
  tap(KEY_ESCAPE)
- at=s.run.distance
  step(22)
- check(v.panel==v.PAUSE and s.run.distance==at,"pause freezes ride")
+ check(v.panel==v.PAUSE and r.point()==at,"pause freezes ride")
  tap(KEY_J)
  check(v.panel==v.PAUSE,"pause blocks album")
  tap(KEY_ESCAPE)
- var r=s.run
- var stage=0
- for i in 1100:
-  if r.phase!=r.Phase.RIDING:break
-  var goal=r.GATES[r.next_gate].y if r.next_gate<r.GATES.size() else 0.
-  var aim=goal-r.cross_wave-r.side_speed*.279-r.bank*.76
-  var steer=signf(aim) if absf(aim)>.25 else 0.
-  if held.get(KEY_D,false)!=(steer>0):key(KEY_D,steer>0)
-  if held.get(KEY_A,false)!=(steer<0):key(KEY_A,steer<0)
+ tap(KEY_SPACE)
+ step(15)
+ check(r.height>.5,"pop off the face")
+ var lift=r.vertical
+ tap(KEY_SPACE)
+ check(r.vertical==lift,"no double jump")
+ await snap("08_air")
+ step(28)
+ check(r.landings==1 and r.height==0.,"land")
+ key(KEY_D,true)
+ step(14)
+ check(r.bank>.6 and r.side_speed>1.,"carve up the face")
+ await snap("09_cut")
+ key(KEY_D,false)
+ step(27)
+ key(KEY_A,true)
+ step(14)
+ key(KEY_A,false)
+ check(r.bank<-.65 and r.side_speed< -1.,"cut back")
+ step(45)
+ tap(KEY_T)
+ step(4)
+ await snap("10_sunset")
+ tap(KEY_T)
+ key(KEY_D,true)
+ for i in 70:
   step()
-  if stage==0 and r.distance>32.:
-   await snap("07_cut")
-   stage+=1
-  elif stage==1 and r.distance>48.:
-   await snap("08_gate")
-   stage+=1
-  elif stage==2 and r.distance>99.:
-   await snap("09_island")
-   tap(KEY_T)
-   stage+=1
-  elif stage==3 and r.distance>127.:
-   await snap("10_sunset")
-   stage+=1
-  elif stage==4 and r.distance>197.:
-   await snap("11_finish_line")
-   stage+=1
- print("SURF ",r.distance," m, ",r.passes," gates, ",r.score()," points, ",r.elapsed," s")
- check(r.phase==r.Phase.FINISHED and r.passes==6 and s.best()==r.score(),"full run and high score")
- step(32)
- await snap("12_finish")
+  if r.phase==r.Phase.FALLEN:break
+ key(KEY_D,false)
+ check(r.phase==r.Phase.FALLEN,"over the lip")
+ step(10)
+ await snap("11_spill")
+ step(41)
+ check(r.phase==r.Phase.PADDLING and r.s>130.,"remount at the wipeout")
+ key(KEY_W,true)
+ for i in 450:
+  step()
+  if r.elapsed>2.:break
+ key(KEY_W,false)
+ check(r.phase==r.Phase.RIDING and r.elapsed>1.9 and absf(r.clock-g.clock)<.001,"recatch in world time")
+ await snap("12_again")
+ tap(KEY_Y)
+ check(s.active and not g.changing_seat,"Y cannot end the ride")
  tap(KEY_R)
  await settle()
- check(not s.active and g.body.visible and g.raft.visible and g.nav.point==Vector2.ZERO and v.action=="drive","return to boat")
- check(not g.sea_mat.get_shader_parameter("surfing") and not g.nav.steering,"restore normal sea")
+ check(not s.active and g.body.visible and g.raft.visible and n.point==boat and v.action=="drive","return to helm on same boat")
+ check(not g.sea_mat.get_shader_parameter("surfing") and not n.steering and s.sea.sheets[0].visible,"the break persists")
+ await snap("13_return")
  tap(KEY_E)
  await settle()
- check(g.nav.steering,"helm still works")
- tap(KEY_Y)
+ check(n.steering and not s.waiting_board.visible,"helm still works")
+ tap(KEY_X)
  await settle()
- check(s.active and not g.nav.steering,"stop helm to ride")
- tap(KEY_Y)
- await settle()
- check(not s.active and g.walkable(g.pos),"rejoin on safe planks")
+ step(7)
+ check(v.action=="surf" and v.visible_hint and not s.active,"manual stop inside surf zone")
  print("SURF RESULT ",passed," passed ",problems.size()," failed ",problems)
- await g.leave_scene()
- quit(0 if problems.is_empty() else 1)
+ await g.leave_scene(0 if problems.is_empty() else 1)

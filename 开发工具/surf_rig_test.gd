@@ -12,6 +12,7 @@ var twist=0.
 var worst_bone=""
 var root_step=0.
 var samples=0
+var knees=1.
 var min_hip=2.
 var max_hip=0.
 var high=0.
@@ -23,6 +24,8 @@ func check(ok,label):
 func at(k):return bones.get_bone_global_pose(bones.find_bone(k))
 func measure(grounded=true):
  samples+=1
+ if rig.prone>0. and s.run.phase==s.Ride.Phase.RIDING:
+  for part in ["Shin_L","Shin_R"]:knees=minf(knees,at(part).origin.y)
  if grounded:
   for j in 2:
    var leg=rig.legs[j]
@@ -48,7 +51,7 @@ func measure(grounded=true):
 func advance(n):
  for j in n:
   g._process(1./30.)
-  measure(s.run.phase!=s.Ride.Phase.FALLEN)
+  measure(s.run.phase==s.Ride.Phase.RIDING and rig.prone==.0)
 func turn(code,ticks):
  s.key(code,true)
  advance(ticks)
@@ -61,7 +64,12 @@ func start():
  g=load("res://sea.tscn").instantiate()
  root.add_child(g)
  g.set_process(false)
+ g.set_process_unhandled_input(false)
  s=g.surf
+ g.nav.point=g.nav.waypoint(g.nav.FIRST_BREAK)
+ g.nav.course=g.nav.angle(g.nav.point)
+ g.clock=6.
+ g._process(1./30.)
  s.begin()
  rig=s.rig
  bones=rig.skeleton
@@ -70,13 +78,30 @@ func start():
  for key in ["Balance","Trim","Pump","Heel","Toe","Air","SpillLeft","SpillRight","Celebrate"]:
   var clip=rig.clips.get(key)
   check(clip and clip.root>=0 and clip.anim.length>1. and not clip.tracks.has(-1),"Blender action "+key)
- advance(132)
- check(max_hip-min_hip>.036,"breathing and shifts of weight")
- var paused=at("Hand_L")
- s.key(KEY_SPACE,true)
  advance(12)
+ check(rig.prone==1. and at("Head").origin.z<at("Hips").origin.z-.5,"lying along the board")
+ s.key(KEY_W,true)
+ var span=0.
+ for i in 29:
+  advance(1)
+  span=maxf(span,absf(at("Hand_L").origin.z-at("Hand_R").origin.z))
+ check(span>.49,"alternate arm strokes")
+ for i in 340:
+  if s.run.elapsed>.7:break
+  advance(1)
+ s.key(KEY_W,false)
+ check(rig.prone==0. and at("Hips").origin.y>.54 and at("Head").origin.y>1.,"stand on the catch")
+ print("POP UP ",samples," root ",root_step," rotation ",twist," at ",worst_bone)
+ check(root_step<.094 and twist<33.,"continuous push up")
+ check(knees>.079,"knees clear deck")
+ root_step=0.
+ twist=0.
+ min_hip=2.
+ max_hip=0.
+ advance(83)
+ check(max_hip-min_hip>.036,"breathing and shifts of weight")
  s.key(KEY_P,true)
- paused=at("Hand_L")
+ var paused=at("Hand_L")
  advance(14)
  check(at("Hand_L").is_equal_approx(paused),"hold every bone in photo mode")
  s.key(KEY_P,true)
@@ -116,20 +141,26 @@ func start():
  check(twist<33.,"continuous joint rotations")
  check(root_step<.094,"continuous hip")
  print("RIG ",samples," frames  max foot drift ",worst*1000.," mm   root step ",root_step," m   max angle ",twist,"° / frame at ",worst_bone,"   rail span ",high-low)
+ s.key(KEY_W,false)
  for side in [-1.,1.]:
-  previous.clear()
-  s.begin()
-  s.key(KEY_SPACE,true)
-  turn(KEY_A if side<0 else KEY_D,103)
+  var key=KEY_S if side<0 else KEY_D
+  s.key(key,true)
+  for i in 160:
+   advance(1)
+   if s.run.phase==s.Ride.Phase.FALLEN:break
+  s.key(key,false)
+  print("SPILL ",side," phase ",s.run.phase," s ",s.run.s," u ",s.run.cross_wave," time ",s.run.elapsed)
+  var where=s.run.point()
+  advance(24)
   check(s.run.phase==s.Ride.Phase.FALLEN and not rig.rider.visible and rig.deck.visible,"board separates")
- previous.clear()
- s.begin()
- s.run.launch()
- s.run.distance=s.run.LENGTH-.04
- s.run.next_gate=s.run.GATES.size()
- advance(154)
- check(at("Hand_L").origin.y>at("Head").origin.y and at("Hand_R").origin.y>at("Head").origin.y,"raise arms at finish")
- check(worst<.001,"contact through celebration")
+  advance(20)
+  check(rig.rider.visible and rig.prone>.99 and s.run.point().distance_to(where)<16.,"climb onto same board")
+  s.key(KEY_W,true)
+  for i in 410:
+   advance(1)
+   if s.run.elapsed>1.:break
+  s.key(KEY_W,false)
+  check(rig.prone==0. and s.run.phase==s.Ride.Phase.RIDING,"stand again")
+ check(worst<.001,"restore contact after recovery")
  print("RIG RESULT ",count," checks ",faults.size()," issues ",faults.slice(0,8))
- await g.leave_scene()
- quit(1 if faults else 0)
+ await g.leave_scene(1 if faults else 0)

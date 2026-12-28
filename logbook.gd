@@ -80,16 +80,18 @@ func _draw():
  elif not v.g.sitting:
   if v.nav.steering:
    course()
-   if v.moving<6. or v.nav.target>=3 or v.nav.cruise:
+   if not v.nav.cruise and v.g.surf.sea.nearby(v.nav.point):
+    text_at(Vector2(mid.x,55),"X  停船冲浪     ·     Tab  海图",18,MILK,.5,4)
+   elif v.nav.tern:
+    var command="E 靠泊" if v.action=="dock" else "X 离舵"
+    text_at(Vector2(mid.x,55),"燕鸥号   %.1f 节   ·   %s   ·   Z 远近   ·   空格 领航"%[v.nav.speed*1.9438,command],18,MILK,.5,4)
+   elif v.moving<6. or v.nav.target>=3 or v.nav.cruise:
     text_at(Vector2(mid.x,55),"X  停船钓鱼     ·     Tab  海图",18,MILK,.5,4)
+  elif v.nav.aboard_tern() and v.action!="surf":
+   text_at(Vector2(mid.x,55),"E 靠泊   ·   G 抛竿" if v.action=="dock" else "E 掌舵   ·   G 抛竿   ·   空格 领航",18,MILK,.5,4)
   elif v.first>0. and v.g.pos.y>=-2.154 and v.remain<=0.:
-   text_at(Vector2(mid.x,size.y-61),"G  抛竿     ·     B  背包     ·     Tab  寻找外海钓场",19,MILK,.5,5)
+   text_at(Vector2(mid.x,size.y-61),"G  抛竿     ·     B  背包     ·     Tab  寻找钓场和浪区",19,MILK,.5,5)
   if v.action!="" and v.visible_hint:focus()
-  if v.g.surf.hint_time>0. and not v.nav.steering and not v.remain>0.:
-   var spot=Vector2(size.x-139,size.y-58)
-   var opacity=minf(1.,v.g.surf.hint_time*1.8)
-   glyph(spot,"Y",opacity)
-   text_at(spot+Vector2(26,0),"南湾冲浪",19,Color(MILK,opacity),.0,4)
  if v.remain>0.:
   text_at(Vector2(mid.x,size.y-60),v.moment,19,Color(MILK,clampf(v.remain*2.7,.0,1.)),.5,5)
  if v.flash>.0:draw_rect(Rect2(Vector2.ZERO,size),Color(.018,.021,.022,sin(v.flash*PI)*.92))
@@ -113,7 +115,7 @@ func focus():
 func course():
  var n=v.nav
  if v.action=="dock" and v.visible_hint:return
- if v.moving>1.3 and v.moving<5.96 and not n.cruise:
+ if not n.tern and v.moving>1.3 and v.moving<5.96 and not n.cruise:
   var button=v.g.raft.to_global(Vector3(-.498,1.197,.933))
   if not v.g.camera.is_position_behind(button):
    var at=v.g.camera.unproject_position(button)+Vector2(12,-49)
@@ -126,7 +128,7 @@ func course():
  var world=n.world(goal+Vector2(0,-6.11),3.16)
  if n.target>=3:
   world=n.world(goal,2.)
-  text_at(Vector2(mid.x,88),"%s    %d m"%[n.SHOALS[n.target-3],roundi(n.dist(n.target))],20,GOLD,.5,5)
+  text_at(Vector2(mid.x,88),"%s    %d m"%[n.sea_name(n.target),roundi(n.dist(n.target))],20,GOLD,.5,5)
  var cam=v.g.camera
  var q=cam.unproject_position(world) if not cam.is_position_behind(world) else Vector2(-1,-1)
  if q.x>42 and q.x<size.x-42 and q.y>99 and q.y<size.y-49:
@@ -191,12 +193,12 @@ func pause_menu():
  var span=899 if helping else 687
  draw_texture_rect(fade2,Rect2(Vector2.ZERO,Vector2(span,size.y)),false)
  var origin=Vector2(105,mid.y-(324 if helping else 157))
- text_at(origin,("南湾冲浪" if v.g.surf.active else "驾驶与步行") if helping else "漂流小镇",41,MILK,.0,3)
+ text_at(origin,("海上冲浪" if v.g.surf.active else "驾驶与步行") if helping else "漂流小镇",41,MILK,.0,3)
  if helping:
-  var list=[["W A S D","步行  /  驾驶"],["E","交互  /  掌舵  /  靠泊"],["Tab","海图，点选航点"],["空格","领航  /  坐下或起身"],["Shift     X","加速  /  离舵"],["G    B","甲板抛竿、提竿  /  背包"],["4    5","琥珀流  /  白帆礁"],["Q    左键","相机  /  快门"],["滚轮     右键","变焦  /  望远"],["J    A D","相册  /  翻页"],["T     L","切换日落  /  风灯"],["C    V","蹲下  /  稳定视角"],["I     P","远岛  /  定格"],["M    F","静音  /  全屏"],["R    F2","回到甲板  /  隐藏界面"]]
+  var list=[["W A S D","步行  /  驾驶"],["E","交互  /  掌舵  /  靠泊"],["Tab","海图，点选航点"],["空格","领航  /  坐下或起身"],["Shift     X","加速  /  离舵"],["G    B","甲板抛竿、提竿  /  背包"],["4    5","琥珀流  /  白帆礁"],["Q    左键","相机  /  快门"],["滚轮     右键","变焦  /  望远"],["J    A D","相册  /  翻页"],["T  L  Z","日落 / 灯光 / 跟船远近"],["C    V","蹲下  /  稳定视角"],["I     P","远岛  /  定格"],["M    F","静音  /  全屏"],["R    F2","回到甲板  /  隐藏界面"]]
   if v.g.surf.active:
-   list=[["空格","出发  /  起跳  /  再来一次"],["A    D","左右压板，穿过两面红旗"],["W    S","加速  /  减速"],["右键拖动","环顾四周，滑行时松开回正"],["P    Q","定格  /  拍下冲浪照"],["滚轮","定格时拉近或拉远镜头"],["T    V","切换日落  /  稳定视角"],["R    Y","回到船上  /  回到原处"],["M    F","静音  /  全屏"],["F2","隐藏提示"]]
-  else:list.append(["Y","去南湾冲浪"])
+   list=[["W","向浪划水，接上浪后压板加速"],["A    D","左切出浪  /  右压上浪墙"],["S","减速，靠近卷起的浪唇"],["空格","滑行时起跳"],["右键拖动","环顾四周，松开回正"],["P    Q","定格  /  拍下冲浪照"],["滚轮","定格时拉近或拉远镜头"],["T    V","切换日落  /  稳定视角"],["R","回到船上"],["M    F","静音  /  全屏"],["F2","隐藏提示"]]
+  else:list.append(["6    7","南湾长浪  /  外海巨浪，停船看向长板按 E"])
   for i in list.size():
    var p=origin+Vector2(0,76+i*36)
    text_at(p,list[i][0],18,GOLD,0.,3)
@@ -285,70 +287,19 @@ func backpack():
  text_at(corner+Vector2(48,488),"Tab 海图    ·    4 / 5 钓场    ·    X 停船    ·    G 抛竿",18,green)
  text_at(corner+Vector2(720,488),"B  收起",18,red,1.)
 
-func surf_emblem(p):
- draw_circle(p+Vector2(0,-5),12.,GOLD,true,-1,true)
- for j in 3:
-  var line=PackedVector2Array()
-  for i in range(-23,24):
-   line.append(p+Vector2(i,j*6+2+2.47*sin(i*.245+j*.34)))
-  draw_polyline(line,SHADOW,5.,true)
-  draw_polyline(line,MILK,2.5,true)
-func surf_card(s):
- var r=s.run
- var ready=r.phase==r.Phase.READY
- var fallen=r.phase==r.Phase.FALLEN
- var p=Vector2(82,mid.y-162.)
- draw_texture_rect(fade2,Rect2(0,0,824,size.y),false)
- surf_emblem(p+Vector2(24,-21))
- text_at(p+Vector2(66,-21),"M A N A    /    S O U T H   B R E A K",16,GOLD,.0,2)
- var title="南湾冲浪" if ready else ("落水了" if fallen else "滑到终点了")
- text_at(p+Vector2(0,54),title,54,MILK,.0,4)
- draw_line(p+Vector2(0,112),p+Vector2(64,112),GOLD,3.,true)
- if ready:
-  text_at(p+Vector2(0,156),"沿浪滑行 220 米，穿过 6 组红旗。",24,MILK,.0,3)
-  text_at(p+Vector2(0,200),"A / D  转向      W  加速      S  减速",20,MILK,.0,3)
-  if s.best()>0:text_at(p+Vector2(0,242),"最高纪录   %d 分" % s.best(),19,GOLD,.0,3)
- else:
-  text_at(p+Vector2(0,156),"%d 米     %d / 6 组     %d 分" % [floori(r.distance),r.passes,r.score()],26,MILK,.0,3)
-  text_at(p+Vector2(0,206),("新纪录" if s.record else "最高纪录")+"   %d 分" % s.best(),21,GOLD,.0,3)
-  if fallen:text_at(p+Vector2(0,248),"靠近白浪时按 A 往左切。" if r.fall_side>0. else "离浪太远时按 D 往右切。",20,MILK,.0,3)
- text_at(p+Vector2(0,311),"空格",23,GOLD,.0,3)
- text_at(p+Vector2(67,311),"出发" if ready else "再来一次",24,MILK,.0,4)
- text_at(p+Vector2(229,311),"R",23,GOLD,.0,3)
- text_at(p+Vector2(261,311),"回船",23,MILK,.0,3)
- text_at(Vector2(82,size.y-58),"H  操作说明       Y  回到原处",19,MILK,.0,3)
 func surfing(s):
  var r=s.run
- if v.g.changing_seat:return
- if r.phase==r.Phase.READY or r.result_time>.75:
-  surf_card(s)
-  return
- if r.phase!=r.Phase.RIDING:return
- var start=Vector2(mid.x-174,59)
- draw_set_transform(Vector2(size.x,157),PI)
- draw_texture_rect(fade,Rect2(0,0,size.x,157),false,Color(1.,1.,1.,.61))
- draw_set_transform(Vector2.ZERO)
- draw_line(start,start+Vector2(348,0),SHADOW,5.,true)
- draw_line(start,start+Vector2(348,0),Color(MILK,.63),2.,true)
- draw_line(start,start+Vector2(348*r.distance/r.LENGTH,0),GOLD,3.,true)
- for i in r.GATES.size():
-  var p=start+Vector2(348*r.GATES[i].x/r.LENGTH,0.)
-  draw_circle(p,6.5,SHADOW,true,-1,true)
-  draw_circle(p,4.6,MINT if r.flags & (1<<i) else (Color("d7674c") if i<r.next_gate else MILK),true,-1,true)
- var pin=start+Vector2(348*r.distance/r.LENGTH,0.)
- draw_colored_polygon(PackedVector2Array([pin+Vector2(-7,-16),pin+Vector2(7,-16),pin-Vector2(0,6)]),GOLD)
- text_at(start+Vector2(174,30),"%d  /  220 m" % floori(r.distance),20,MILK,.5,4)
- surf_emblem(Vector2(70,61))
- text_at(Vector2(111,60),"%d / 6" % r.passes,31,MILK,.0,4)
- text_at(Vector2(size.x-60,51),"%d 分" % r.score(),30,MILK,1.,4)
- text_at(Vector2(size.x-60,88),"%d km/h" % roundi(r.speed*3.6),19,MILK,1.,4)
+ if v.remain>0.:return
+ var p=Vector2(mid.x,size.y-55)
  if v.g.paused_motion:
-  text_at(Vector2(mid.x,size.y-111),"右键拖动  环顾     滚轮  变焦     Q  拍照     P  继续",23,MILK,.5,5)
-  return
- if r.danger>.05:
-  text_at(Vector2(mid.x,size.y*.73),"←   A   左转" if r.cross_wave>0 else "右转   D   →",29,GOLD,.5,5)
- elif r.message_left>0.:
-  text_at(Vector2(mid.x,145),r.message,24,Color(MINT,minf(1.,r.message_left*2.7)),.5,5)
- if v.remain<=0.:
-  var tips="A / D  转向      W / S  加减速      空格  起跳      Q  拍照      R  回船" if r.elapsed<7. else "空格  起跳      Q  拍照      R  回船"
-  text_at(Vector2(mid.x,size.y-48),tips,19,MILK,.5,5)
+  text_at(p,"右键拖动  环顾     滚轮  变焦     Q  拍照     P  继续",20,MILK,.5,5)
+ elif r.phase==r.Phase.PADDLING:
+  var tip="按住 W  向浪划水，浪来时自动起乘     ·     R  回船"
+  if r.s>s.spot.length-48.:tip="浪在这里散了，按住 W 划回浪区     ·     R  回船"
+  elif s.held(KEY_W,KEY_UP)>0.:tip="继续划水，等下一道浪     ·     R  回船"
+  text_at(p,tip,19,MILK,.5,5)
+ elif r.phase==r.Phase.RIDING:
+  if r.danger>.15:
+   text_at(p,"A  下切" if r.cross_wave>1. else "W  加速冲出浪管",21,GOLD,.5,5)
+  elif r.elapsed<5.:
+   text_at(p,"A / D  压板转向      W / S  加减速      空格  起跳      Q  拍照      R  回船",18,Color(MILK,minf(1.,5.-r.elapsed)),.5,5)
