@@ -82,9 +82,13 @@ func _draw():
    course()
    if not v.nav.cruise and v.g.surf.sea.nearby(v.nav.point):
     text_at(Vector2(mid.x,55),"X  停船冲浪     ·     Tab  海图",18,MILK,.5,4)
+   elif v.nav.target>=v.nav.FIRST_BREAK and v.nav.cruise:
+    text_at(Vector2(mid.x,55),"到达后自动停船     ·     看向船边长板按 E 下水",18,MILK,.5,4)
    elif v.nav.tern:
     var command="E 靠泊" if v.action=="dock" else "X 离舵"
     text_at(Vector2(mid.x,55),"燕鸥号   %.1f 节   ·   %s   ·   Z 远近   ·   空格 领航"%[v.nav.speed*1.9438,command],18,MILK,.5,4)
+   elif v.nav.target>=v.nav.FIRST_BREAK:
+    text_at(Vector2(mid.x,55),"空格  领航至浪区     ·     Tab  海图",18,MILK,.5,4)
    elif v.moving<6. or v.nav.target>=3 or v.nav.cruise:
     text_at(Vector2(mid.x,55),"X  停船钓鱼     ·     Tab  海图",18,MILK,.5,4)
   elif v.nav.aboard_tern() and v.action!="surf":
@@ -197,7 +201,7 @@ func pause_menu():
  if helping:
   var list=[["W A S D","步行  /  驾驶"],["E","交互  /  掌舵  /  靠泊"],["Tab","海图，点选航点"],["空格","领航  /  坐下或起身"],["Shift     X","加速  /  离舵"],["G    B","甲板抛竿、提竿  /  背包"],["4    5","琥珀流  /  白帆礁"],["Q    左键","相机  /  快门"],["滚轮     右键","变焦  /  望远"],["J    A D","相册  /  翻页"],["T  L  Z","日落 / 灯光 / 跟船远近"],["C    V","蹲下  /  稳定视角"],["I     P","远岛  /  定格"],["M    F","静音  /  全屏"],["R    F2","回到甲板  /  隐藏界面"]]
   if v.g.surf.active:
-   list=[["W","向浪划水，接上浪后压板加速"],["A    D","左切出浪  /  右压上浪墙"],["S","减速，靠近卷起的浪唇"],["空格","滑行时起跳"],["右键拖动","环顾四周，松开回正"],["P    Q","定格  /  拍下冲浪照"],["滚轮","定格时拉近或拉远镜头"],["T    V","切换日落  /  稳定视角"],["R","回到船上"],["M    F","静音  /  全屏"],["F2","隐藏提示"]]
+   list=[["W","按住划水，站稳后加速出管"],["A    D","向左下切  /  向右沿浪壁爬升"],["S","减速，让卷起的浪追上来"],["松开转向","顺势滑行，贴浪后按 A 回切"],["空格","起跳，落板前松开方向更稳"],["右键拖动","环顾四周，松开回正"],["P    Q","定格  /  拍下冲浪照"],["滚轮","定格时拉近或拉远镜头"],["T    V","切换日落  /  稳定视角"],["R","回到船上"],["M    F","静音  /  全屏"],["F2","隐藏提示"]]
   else:list.append(["6    7","南湾长浪  /  外海巨浪，停船看向长板按 E"])
   for i in list.size():
    var p=origin+Vector2(0,76+i*36)
@@ -294,12 +298,29 @@ func surfing(s):
  if v.g.paused_motion:
   text_at(p,"右键拖动  环顾     滚轮  变焦     Q  拍照     P  继续",20,MILK,.5,5)
  elif r.phase==r.Phase.PADDLING:
-  var tip="按住 W  向浪划水，浪来时自动起乘     ·     R  回船"
-  if r.s>s.spot.length-48.:tip="浪在这里散了，按住 W 划回浪区     ·     R  回船"
-  elif s.held(KEY_W,KEY_UP)>0.:tip="继续划水，等下一道浪     ·     R  回船"
-  text_at(p,tip,19,MILK,.5,5)
- elif r.phase==r.Phase.RIDING:
-  if r.danger>.15:
-   text_at(p,"A  下切" if r.cross_wave>1. else "W  加速冲出浪管",21,GOLD,.5,5)
-  elif r.elapsed<5.:
-   text_at(p,"A / D  压板转向      W / S  加减速      空格  起跳      Q  拍照      R  回船",18,Color(MILK,minf(1.,5.-r.elapsed)),.5,5)
+  var id=r.incoming_id()
+  var next=s.spot.crest(id)
+  var soon=s.spot.arrival(id,r.s)-r.clock<2.35
+  var swell="大浪" if next.size>1. else ("缓浪" if next.size<.78 else "长浪")
+  var tip=swell+("正抬起来" if soon else "在靠近")
+  var stroke="继续划水" if s.held(KEY_W,KEY_UP)>0. else "按住 W 划水"
+  if r.returning:tip="顺着回流划回浪区"
+  elif r.recovery>0.:tip="稳住了，再接一道"
+  text_at(p,tip+"     ·     "+stroke+"     ·     R  回船",19,GOLD if soon and not r.returning else MILK,.5,5)
+ elif r.phase==r.Phase.FALLEN:
+  if r.result_time>.52:text_at(p,"抓住长板了，马上可以继续划水",19,MILK,.5,5)
+ elif r.danger>.15:
+  var hint="W  加速冲出浪管"
+  if r.cross_wave+r.side_speed*.35>1.55:hint="A  顺坡下切"
+  elif r.cross_wave+r.side_speed*.35< -3.65:hint="D  压回浪面"
+  text_at(p,hint,21,GOLD,.5,5)
+ elif r.height>.12:
+  text_at(p,"松开方向，稳稳落板",18,MILK,.5,5)
+ elif r.rail>.62 and r.cut_ready:
+  text_at(p,"贴住浪壁了     ·     A  回切加速",19,MINT,.5,5)
+ elif r.elapsed<4.8:
+  text_at(p,"A  下切    D  上浪壁     ·     W / S  加减速     ·     空格  起跳     ·     Q  拍照     ·     R  回船",18,Color(MILK,minf(1.,4.8-r.elapsed)),.5,5)
+ elif r.front.x>9.5 and r.elapsed<7.5 and s.held(KEY_W,KEY_UP)>0.:
+  text_at(p,"松开 W 滑一会儿，让浪卷过头顶",19,MINT,.5,5)
+ elif r.tube_time>.85 and r.tube_time<2.8:
+  text_at(p,"W  顺着浪管冲出去",19,MINT,.5,5)

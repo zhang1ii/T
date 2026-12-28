@@ -319,13 +319,18 @@ func height(p:Vector2)->float:
   h+=w.w*sin(theta)
  return h
 
+func sea_center()->Vector2:
+ return surf.sea_center() if surf.active else nav.point
+
 func surface_y(p:Vector2):
  # Invert the horizontal Gerstner warp to keep the floating props on the rendered surface.
  var q=p
  var y=0.
+ var lift=surf.sea.swell(p,clock)
+ var center=sea_center()
  for j in 2:
   var offset=Vector2.ZERO
-  var radial=(q-(surf.run.point() if surf.active else nav.point)).length()
+  var radial=(q-center).length()
   var detail=smoothstep(6.,35.,radial)*1.61
   y=0.
   for i in wave_list.size():
@@ -334,8 +339,11 @@ func surface_y(p:Vector2):
    var amplitude=w.w*(1.-smoothstep(80.,290.,radial*w.z))
    y+=amplitude*sin(phase)
    if not j:offset+=Vector2(w.x,w.y)*(.61*amplitude*cos(phase))
-  q=p-offset
- return y+surf.sea.swell(p,clock)
+  if not j:
+   # The folded sheet sheds horizontal chop as the wall gets steeper.
+   q=p-offset*(1.-smoothstep(.05,4.,lift))
+   if lift>0.:lift=surf.sea.swell(q,clock)
+ return y*(1.-.64*smoothstep(.05,4.,lift))+lift
 
 func set_window_label():
  get_window().title="漂流小镇   •   MANA"
@@ -365,7 +373,7 @@ func place_raft():
  else:raft.transform=plane
  voyage.motor.global_position=plane*Vector3(0,.01,2.77)
  sea_mat.set_shader_parameter("pilot_boat",nav.tern)
- var center=surf.run.point() if surf.active else nav.point
+ var center=sea_center()
  ocean_mesh.position=nav.world(center)
  sea_mat.set_shader_parameter("sea_center",center)
  sea_mat.set_shader_parameter("clock",clock)
@@ -442,7 +450,7 @@ func _process(delta):
  place_raft()
  birds.position=nav.world(nav.point*.63)
  birds.tick(clock,flow,not muted and not quiet and flow>0.)
- surf.sea.update(surf.run.point() if surf.active else nav.point)
+ surf.sea.update(sea_center())
  if surf.active:surf.render(flow)
  else:
   move_player(dt)

@@ -28,15 +28,16 @@
 4. 琥珀流距起点约 500 米，橙色浮标旁有金背鰤。白帆礁距起点约 1.33 公里，青色浮标旁有白帆蝶鱼。钓场中心周围 65 米内，第一尾优先遇到当地特有鱼。按 **B** 可确认所在海域。
 5. 可以继续向外航行。靠近礁石前注意浅水提示，擦过时船会顺岸滑动，正对礁石时可按 **S** 倒船再转弯。回程在甲板上打开海图，指向任意港口按 **空格** 领航。
 
-## 南湾冲浪
+## 在海上冲浪
 
-在甲板或岸上按 **Y** 就能下水。也可以走进玛纳沙滩的冲浪板工坊，看向墙上的红白蓝长板按 **E**。正在掌舵时按 Y 会先停船，原来的目的地会保留。
+**冲浪 2.0 试玩版**保留开放海域和原有浪管。浪组在远处逐渐抬升、卷起、破碎，间隔、高度和速度随浪组变化。船上和板上沿用同一片海面。起乘需要主动划水，最后一次划水有短暂余量。转向会保留惯性，贴浪、回切、穿管和稳稳落板都能帮你保持速度。板身、尾浪和风声随动作变化，按 **V** 可减小镜头变化。
 
-1. 按 **空格** 出发，顺着浪滑完 220 米。第一组红旗就在前面，先直行，再轻点 **A、D** 左右转，尽量从两面旗之间穿过。**W** 加速，**S** 减速。
-2. 连续穿旗能加分并短暂加速。滑行时按 **空格** 起跳，落在浪面中间再加 30 分。看到箭头时往箭头指的方向转。落水或到达终点后，按 **空格** 再来一趟。
-3. 想留下起跳的一刻，可以按 **P** 定格，按住鼠标右键拖动镜头，用滚轮拉近或拉远，再按 **Q** 拍照。按 **P** 继续。按 **Y** 回原处，或按 **R** 回甲板，之后按 **J** 翻看相册。
+第一次可以选**南湾长浪**。在舵旁按 **E** 掌舵，按 **6** 前往南湾。想试更高、更快的浪就按 **7** 前往外海巨浪。也可以在船上按 **Tab**，指向海图上的浪区按 **空格** 领航。在玛纳沙滩工坊看向墙上的长板按 **E** 可以标记南湾，按 **R** 回船再出发。
 
-冲浪随时可以退出，不影响故事。每趟结束后保留最高分，中途退出不会计分。
+1. 领航抵达会自动停船。自己开进浪区时按 **X** 停船。看向船边漂着的长板，出现「上板冲浪」后按 **E**。在板上可以先看几道浪。
+2. 浪开始抬起时按住 **W** 划水。浪托起板尾，人会顺势站起来。站稳后松开按键就能滑，**W** 加速冲出浪管，**S** 减速让浪追上来。
+3. 轻按 **D** 往右爬上浪壁，松手贴浪滑行，再按 **A** 向左下切，顺坡加速。想跳时按 **空格**，落板前松开方向更稳。落水后等人爬回板上，按住 **W** 就能再接一道。滑到浪尾也可以按住 **W** 顺着回流划回来。
+4. 按 **P** 定格，右键拖动环顾，滚轮变焦，按 **Q** 拍照，再按 **P** 继续。按 **R** 回原船，按 **J** 翻看相册。冲浪不计分，也不改变返航港口。
 
 ## 操作
 
@@ -45,10 +46,10 @@
 | 甲板和岸上 | WASD 或方向键走动，鼠标环顾，按住右键望远，C 蹲下或站起。E 与视线所指的人或物互动。 |
 | 休息 | 在船上按空格坐到船尾。在岸上看向长椅或躺椅按 E 坐下。E 或空格起身。R 回到自己的船上。 |
 | 驾驶 | 在舵旁按 E 掌舵或解缆。W 和 S 前进、倒船，A 和 D 转向，普通航速 13 米/秒，Shift 加速至 23 米/秒。靠近泊位按 E 靠泊。X 停船离舵。 |
-| 海图 | Tab 展开或收起纸质海图。点图案或地名标记目的地，也可以按 1、2、3 选港口，4、5 选钓场。掌舵时点选会直接领航。在船上展开海图，指向目的地按空格也能出发。 |
+| 海图 | Tab 展开或收起纸质海图。点图案或地名标记目的地，也可以按 1、2、3 选港口，4、5 选钓场，6、7 选浪区。掌舵时点选会直接领航。在船上展开海图，指向目的地按空格也能出发。 |
 | 领航 | 掌舵时按空格开启或关闭领航。手动转向、给油也会接管驾驶。 |
 | 钓鱼 | 停船离舵后站在甲板上按 G 抛竿。咬钩时 G 或左键提竿。Esc 或右键收线。B 查看或收起鱼获背包。 |
-| 冲浪 | Y 上板或返回。空格出发、起跳或重试。A、D 转向，W、S 加减速。P 定格，右键拖动环顾，Q 拍照，R 回船。 |
+| 冲浪 | 停船看向船边长板按 E。W 划水或加速，S 减速，A 下切，D 爬升，空格起跳。P 定格，右键拖动环顾，Q 拍照，R 回船。 |
 | 相机 | Q 举起或收起，滚轮变焦，左键或空格拍照。拍摄时船会停下。 |
 | 相册 | J 查看或收起。A、D 或滚轮翻看，左键或 E 挑选一张亮灯的照片。 |
 | 观景 | T 切换晴天与黄昏。L 风灯。V 稳定视角。P 定格海上动态。I 远景岛屿。F2 隐藏提示。 |
@@ -67,7 +68,8 @@
 - `pilot.gd` 负责航线、驾驶、步行边界和沙地高度。`body.gd` 控制四肢、步态、握舵、推油门和拿海图的姿势。
 - `fishing.gd` 负责钓场浮标、随浪浮漂、鱼竿与鱼获。鱼获数量沿用 `diary.gd` 中的 `bag`，存档版本保持 v1。
 - `voyage.gd` 负责互动、语气声和故事。`diary.gd` 负责存档和相册。
-- `surf.gd` 负责上下板、镜头、声音和纪录。`surf_run.gd` 计算浪面、移动、跳跃和得分，波形与 `water.gdshader` 一致。`surf_rig.gd` 控制身体和板面姿势，`surf_effects.gd` 负责浮标、旗帜和水花。
+- `surf_break.gd` 根据海上时间和礁线位置计算浪组间隔、浪高、速度和卷曲。`surf_sea.gd` 把沿礁线采样的同一份浪形交给 `water.gdshader` 和 `surf_spindrift.gdshader`。`surf_profile.gdshaderinc` 定义浪壁和浪管的截面。
+- `surf_run.gd` 计算划水、起乘、压板、跳跃与落水恢复。`surf.gd` 负责上下板、跟拍和声音，`surf_rig.gd` 混合身体动作，`surf_effects.gd` 负责板尾水迹和水花。
 - `assets/south_break.glb` 包含冲浪者、长板、浮标、34 根骨骼和 9 组动作。运行游戏不需要 Blender。Godot 根据压板方向和速度混合动作，并把脚踝固定在板面上的两个支撑点。
 - `field_kit.gd` 和 `paper_chart.gd` 负责纸张、地图、航点和翻看相片。`logbook.gd` 绘制字幕、取景器和按键提示。
 - `port_art.gd` 装配三个码头、仪表和灯塔。`residents.gd`、`terns.gd` 和 `dolphins.gd` 控制人物、海鸟和海豚。
@@ -88,6 +90,25 @@
 
 ## 本轮回归
 
+### 冲浪 2.0 试玩版验证
+
+使用 Godot 4.8 和隔离的测试存档。项目默认入口是 `sea.tscn`。以下结果来自无画面自动测试。
+
+| 检查 | 结果 |
+| --- | --- |
+| 导入与场景启动 | 素材导入成功，默认场景自检通过 |
+| 浪组与操控 | 2,004 项通过。两处浪区各取 120 个到达时刻，在测试船位持续按 W 均能起乘。南湾等待中位数 2.80 秒，最长 6.67 秒。外海中位数 2.97 秒，最长 6.90 秒 |
+| 南湾完整路线 | 45 项通过，覆盖领航停船、看向长板上板、划水、起乘、回切、起跳落板、落水后再接浪、回船与抛竿。固定 30 帧模拟中，切换时浪形、板位和视角连续，角色未离开镜头 |
+| 工坊、相机与存档 | 38 项通过。工坊只标记航点。检查了定格、变焦、切出窗口、静音、回船及重新读取背包、泊位、剧情和已选照片 |
+| 骨骼与姿势 | 35 项通过，覆盖起乘收腿、脚底接触、跳跃、落板及重新爬上板 |
+| 燕鸥号与钓鱼 | 燕鸥号 60 项、钓鱼 67 项通过，含外海巨浪、回船复驾及存档兼容 |
+
+开发过程中另用 Godot Forward+ 软件渲染检查了白天、黄昏、浪管、落水、跳跃定格及相册画面，操作由脚本驱动。最终复测使用无画面模式。云端虚拟键盘操作时，Tab 海图未能稳定显示，场景脚本的海图检查通过。软件渲染下，起点远处码头有一处亮斑，在原版也能看到。
+
+尚未在 Windows 或 macOS 人工试玩。实机请留意海图开合、船边浪唇遮挡、转向手感、声音与帧率。
+
+### 复现命令
+
 在工程根目录使用 Godot 4.8。测试通过 sandbox 参数隔离玩家存档。
 
 ```sh
@@ -97,6 +118,10 @@ godot --headless --script 开发工具/offshore_test.gd
 godot --headless --fixed-fps 30 --script 开发工具/fishing_test.gd -- sandbox
 godot --headless --fixed-fps 30 --script 开发工具/tern_test.gd -- sandbox
 godot --headless --fixed-fps 30 --script 开发工具/beach_test.gd -- sandbox
+godot --headless --script 开发工具/surf_motion_test.gd
+godot --headless --fixed-fps 30 --script 开发工具/surf_test.gd -- sandbox
+godot --headless --fixed-fps 30 --script 开发工具/surf_port_test.gd -- sandbox
+godot --headless --fixed-fps 30 --script 开发工具/surf_rig_test.gd -- sandbox
 godot --headless -- sandbox checks
 ```
 
@@ -105,19 +130,13 @@ godot --headless -- sandbox checks
 ```sh
 godot --fixed-fps 30 --script 开发工具/fishing_test.gd -- sandbox /path/to/screenshots
 godot --fixed-fps 30 --script 开发工具/story_test.gd -- sandbox /path/to/screenshots
+godot --fixed-fps 30 --script 开发工具/surf_test.gd -- sandbox /path/to/screenshots
+godot --fixed-fps 30 --script 开发工具/surf_port_test.gd -- sandbox /path/to/screenshots
+godot --fixed-fps 30 --script 开发工具/tern_test.gd -- sandbox /path/to/screenshots
 ```
 
 ## 编辑冲浪动作
 
-在 Blender 4.5 打开本地的 `美术源文件/SouthBreak.blend`，选中 `SurferRig`，在动作编辑器里选择动作，按空格预览。站稳、滑行、压板加速分别对应 `Balance`、`Trim`、`Pump`。左右转向用 `Heel` 和 `Toe`，起跳与落地用 `Air`，两侧落水用 `SpillLeft`、`SpillRight`，到达终点用 `Celebrate`。
+在 Blender 4.5 打开本地的 `美术源文件/SouthBreak.blend`，选中 `SurferRig`，在动作编辑器里选择动作，按空格预览。站稳、滑行、压板加速分别对应 `Balance`、`Trim`、`Pump`。左右转向用 `Heel` 和 `Toe`，起跳与落地用 `Air`，两侧落水用 `SpillLeft`、`SpillRight`。原有的 `Celebrate` 动作仍保留在模型中。
 
 仓库忽略 Blender 源文件。需要从头生成时，在项目目录执行 `blender --background --factory-startup --python 开发工具/surf_shape.py`。这会调用同目录的 `surf_armature.py`，重建网格、权重、关键帧和 GLB，覆盖同名文件。手工改过模型或动作时请先另存。
-
-在项目目录用 Godot 4.8 运行下列测试。最后两项需要图形窗口，先创建截图目录 `shots`，也可替换为其他目录。测试不会使用正式存档。
-
-```sh
-godot --headless --script res://开发工具/surf_motion_test.gd
-godot --headless --script res://开发工具/surf_rig_test.gd -- sandbox
-godot --fixed-fps 30 --script res://开发工具/surf_test.gd -- sandbox shots
-godot --fixed-fps 30 --script res://开发工具/surf_port_test.gd -- sandbox shots
-```

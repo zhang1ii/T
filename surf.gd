@@ -5,6 +5,7 @@ const Rig=preload("res://surf_rig.gd")
 const Spray=preload("res://surf_effects.gd")
 const Sea=preload("res://surf_sea.gd")
 const SPLASH=preload("res://assets/breach.wav")
+const HANDOFF=1.04
 var g
 var v
 var sea=Sea.new()
@@ -19,9 +20,12 @@ var lens_offset=0.
 var follow=1.
 var looking=false
 var camera_y=0.
+var chase=0.
 var prior_fov=65.
+var frozen_fov=65.
 var surf_sound=AudioStreamPlayer.new()
 var spray_sound=AudioStreamPlayer.new()
+var wind=AudioStreamPlayer.new()
 var start_view=Transform3D.IDENTITY
 var waiting_board
 var spot
@@ -31,7 +35,8 @@ func setup(host):
  v=g.voyage
  add_child(sea)
  sea.setup(g)
- for sound in [surf_sound,spray_sound]:add_child(sound)
+ for sound in [surf_sound,spray_sound,wind]:add_child(sound)
+ wind.volume_db=-60.
  surf_sound.stream=g.WASH
  spray_sound.stream=SPLASH
  surf_sound.volume_db=-24.
@@ -74,6 +79,11 @@ func face_board(reef):
  g.yaw=angle_difference(n.course,n.angle(board_point(reef)-eye))
  g.pitch=-.23
 
+# Move the ocean's detail grid with the camera transition, keeping the
+# same world-space crests and contact points through the hand-off.
+func sea_center()->Vector2:
+ return g.nav.point.lerp(run.point(),smoothstep(0.,HANDOFF,run.age))
+
 func on_deck():
  spot=sea.nearby(g.nav.point) if g.nav.moored<0 and not g.nav.steering else null
  if not spot:
@@ -81,11 +91,8 @@ func on_deck():
   return
  init_kit()
  var p=board_point(spot)
- var heading=spot.line.rotated(.91)
- var slope=g.surface_y(p+heading)-g.surface_y(p-heading)
  waiting_board.visible=true
- waiting_board.position=g.nav.world(p,g.surface_y(p)+.014)
- waiting_board.basis=spot.axes*Basis.from_euler(Vector3(atan2(slope,2.),-.91,.055*sin(g.clock*1.3)))
+ waiting_board.transform=board_frame(p,.91,0.,0.,0.)
 
 func begin():
  if active or g.nav.moored>=0 or g.nav.steering or g.sitting or g.changing_seat:return
@@ -115,7 +122,8 @@ func begin():
  run.enter(spot,board_point(spot),g.clock,g.nav.point)
  g.sea_mat.set_shader_parameter("surfing",true)
  cancel_input()
- orbit=.56
+ chase=0.
+ orbit=1.06
  elevation=.0
  follow=1.
  lens_offset=0.
@@ -141,20 +149,48 @@ func leave():
  hush()
  on_deck()
 
+# A short band of filtered air noise. Generate it only once, on first
+# use. The mix and pitch follow the board independently of the sea wash.
+func air_loop()->AudioStreamWAV:
+ var sound=AudioStreamWAV.new()
+ sound.mix_rate=22050
+ sound.format=AudioStreamWAV.FORMAT_16_BITS
+ sound.loop_mode=AudioStreamWAV.LOOP_FORWARD
+ sound.loop_end=66000
+ var samples=PackedByteArray()
+ samples.resize(sound.loop_end*2)
+ var rng=RandomNumberGenerator.new()
+ rng.seed=9147
+ var high=0.
+ var low=0.
+ for i in sound.loop_end:
+  var noise=rng.randf_range(-1.,1.)
+  high+=.26*(noise-high)
+  low+=.073*(noise-low)
+  var fade=smoothstep(0.,142.,minf(i,sound.loop_end-1-i))
+  samples.encode_s16(i*2,roundi(clampf(high-low,-1.,1.)*29000.*fade))
+ sound.data=samples
+ return sound
+
 func hush():
- for a in [spray_sound,surf_sound]:a.stop()
+ for a in [spray_sound,surf_sound,wind]:a.stop()
 func sound_state():
  if not active:return
  if g.quiet or g.muted:
   hush()
   return
  if not surf_sound.playing:surf_sound.play(1.37)
- for a in [surf_sound,spray_sound]:a.stream_paused=g.paused_motion or v.panel!=0
- var cutting=run.phase==Ride.Phase.RIDING and run.height<.12
- var rush=minf(1.,run.speed*.08+absf(run.bank)*.42) if cutting else .0
- var barrel=run.wave.z*smoothstep(1.,9.,run.wave.y)
- surf_sound.pitch_scale=.85+rush*.49-barrel*.19
- surf_sound.volume_db=-21.+rush*10.+barrel*5.
+ if not wind.stream:wind.stream=air_loop()
+ if not wind.playing:wind.play()
+ for a in [surf_sound,spray_sound,wind]:a.stream_paused=g.paused_motion or v.panel!=0
+ var riding=run.phase==Ride.Phase.RIDING
+ var rush=smoothstep(3.,17.,run.speed) if riding else .0
+ var cutting=(.68*rush+.32*absf(run.bank))*(1.-smoothstep(.0,.26,run.height)) if riding else .0
+ var nearby=run.wave.z*smoothstep(1.,12.,run.wave.y)
+ surf_sound.pitch_scale=.87+cutting*.52-run.tube*.17
+ surf_sound.volume_db=-21.+cutting*10.+nearby*4.+run.tube*2.
+ wind.pitch_scale=.76+.55*rush
+ wind.volume_db=-53.+30.*rush+run.glide*2.+minf(1.,run.height)*3.-4.*run.tube
 func splash(strength):
  effects.splash(strength)
  if g.muted or g.quiet:return
@@ -165,6 +201,8 @@ func splash(strength):
 func cancel_input():
  keys.clear()
  looking=false
+ # A buffered stroke must not catch a wave after a pause or focus loss.
+ if run:run.stroke_hold=0.
 func move_camera(event):
  if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_RIGHT:
   looking=event.pressed
@@ -190,6 +228,8 @@ func key(k,down):
    if v.flash<=.0:v.capture(spot.NAMES[spot.index]+"冲浪",false,false,false)
   KEY_P:
    g.paused_motion=not g.paused_motion
+   frozen_fov=g.camera.fov
+   lens_offset=0.
    cancel_input()
   KEY_SPACE:
    if not g.paused_motion:run.pop()
@@ -205,7 +245,7 @@ func tick_motion(dt):
  var before=run.phase
  var spill=run.result_time
  run.tick(dt,steering,power)
- if landings!=run.landings:splash(.86)
+ if landings!=run.landings:splash(.73+.39*absf(run.bank)+.16*smoothstep(10.,18.,run.speed))
  if run.phase==Ride.Phase.FALLEN and spill<.25 and run.result_time>=.25:splash(1.83)
  if before==Ride.Phase.FALLEN and run.phase==Ride.Phase.PADDLING:splash(.65)
 func render(dt):
@@ -214,9 +254,16 @@ func render(dt):
  sound_state()
 
 func position_board(dt,snap=false):
- var p=run.point()
- var axes=spot.axes
- var face=spot.line.rotated(run.yaw)
+ var frame=board_frame(run.point(),run.yaw,run.bank,run.height,run.vertical)
+ var blend=1. if snap else 1.-exp(-dt*21.)
+ rig.basis=rig.basis.slerp(frame.basis,blend).orthonormalized()
+ rig.position=frame.origin
+ rig.pose(run,dt,snap)
+ follow_wave(dt,snap)
+
+# The floating prop and the ridden board rest on the very same contact patch.
+func board_frame(p:Vector2,yaw:float,bank:float,lift:float,vertical:float)->Transform3D:
+ var face=spot.line.rotated(yaw)
  var right=Vector2(-face.y,face.x)
  var front=g.surface_y(p+face*.96)
  var rear=g.surface_y(p-face*.96)
@@ -225,42 +272,51 @@ func position_board(dt,snap=false):
  var center=g.surface_y(p)
  var slope=atan2(upper-left,.7)
  var bow=atan2(front-rear,1.92)
- var tilt=clampf(slope-run.bank*.22,-.69,.81)
- var squash=smoothstep(.0,.63,run.height)
- var air_pitch=clampf(run.vertical*.062,-.22,.294)
- var basis=axes*Basis.from_euler(Vector3(bow+.038+air_pitch,-run.yaw,tilt-.16*run.bank*squash))
- var blend=1. if snap else 1.-exp(-dt*21.)
- rig.basis=rig.basis.slerp(basis,blend).orthonormalized()
+ var tilt=clampf(slope-bank*.28,-.71,.81)
+ var squash=smoothstep(.0,.63,lift)
+ var air_pitch=clampf(vertical*.062,-.22,.294)
+ var attitude=spot.axes*Basis.from_euler(Vector3(bow+.038+air_pitch,-yaw,tilt-.14*bank*squash))
  var deck_height=maxf(center,lerpf(center,(front+rear)*.5,.91))
- rig.position=g.nav.world(p,deck_height+.017+run.height)
- rig.pose(run,dt,snap)
- follow_wave(dt,snap)
+ return Transform3D(attitude,g.nav.world(p,deck_height+.017+lift))
 
 func follow_wave(dt,snap):
  var riding=run.phase==Ride.Phase.RIDING
+ # Watch the set arrive from the side. Ease into the line rather than
+ # whipping around on a catch, a fall or the release of free look.
+ if dt>0.:
+  var target=1. if riding else .65*smoothstep(-10.,-1.5,run.u)
+  if run.phase==Ride.Phase.FALLEN:target=.83
+  chase=lerpf(chase,target,1.-exp(-dt*(2.5 if riding else 1.75)))
  if not looking and dt>0.:
-  var desired=.23-run.bank*.075 if riding else .31
-  orbit=lerp_angle(orbit,desired,1.-exp(-dt*3.3))
+  var desired=lerpf(1.48,.23-run.bank*.09,chase)
+  var turn=angle_difference(orbit,desired)*(1.-exp(-dt*3.75))
+  orbit+=clampf(turn,-1.84*dt,1.84*dt)
   elevation=lerpf(elevation,.0,1.-exp(-dt*3.17))
  if dt>0.:
   follow=lerpf(follow,.0 if looking else 1.,1.-exp(-dt*5.))
-  lens_offset=move_toward(lens_offset,0.,dt*72.)
  var base=rig.position-Vector3.UP*run.height
  var side=spot.axes.x
  var direction=-spot.axes.z
- var dist=6.55
- var cam=base-(direction*cos(orbit)+side*sin(orbit))*dist
- var target_y=base.y+1.48+elevation+run.height*.35
+ var boom=-(direction*cos(orbit)+side*sin(orbit))
+ var dist=lerpf(5.84,6.63,chase)
+ var start=run.point()
+ var end=start+Vector2(boom.x,boom.z)*dist
+ var gap=Geometry2D.get_closest_point_to_segment(g.nav.point,start,end).distance_to(g.nav.point)
+ var close=1.-smoothstep(2.95,4.95,gap)
+ dist=lerpf(dist,clampf(start.distance_to(g.nav.point)-3.2,2.,dist),close)
+ var cam=base+boom*dist
+ var target_y=base.y+lerpf(2.34,1.55,chase)+elevation+run.height*.35+close*.58
  camera_y=target_y if snap or (looking and dt<=0.) else lerpf(camera_y,target_y,1.-exp(-dt*(5.7 if g.stable else 8.4)))
  cam.y=maxf(camera_y,g.surface_y(Vector2(cam.x,cam.z))+.58)
  # In a barrel the lens must remain below the roof and on the open side
  # of the wall, including when orbiting a frozen jump.
  var local=spot.local(Vector2(cam.x,cam.z))
- var wave=spot.sample(local.x,g.clock)
- if wave.y>2. and (riding or run.cross_wave> -4.4):
+ var wave=spot.sample(local.x,g.clock,run.boat)
+ if wave.y>1.:
   var across=local.y-wave.x
-  var limit=clampf(across,-4.38,2.7)
-  cam+=side*(limit-across)
+  var cover=smoothstep(1.,4.5,wave.y)*smoothstep(-5.,-3.,run.cross_wave)
+  var pull=smoothstep(.4,.95,chase) if across<0. else 1.
+  cam+=side*(clampf(across,-4.38,2.7)-across)*cover*pull
   cam.y=maxf(camera_y,g.surface_y(Vector2(cam.x,cam.z))+.55)
  if (cam-base).dot(side)>.32:
   var contact=rig.position.y+.12
@@ -268,9 +324,13 @@ func follow_wave(dt,snap):
    var u=j*.125
    var check=run.point().lerp(Vector2(cam.x,cam.z),u)
    cam.y=maxf(cam.y,contact+(g.surface_y(check)+.45*u-contact)/u)
- var focus=base+Vector3.UP*(2.07+run.height*.51)+direction*1.46+side*(.42+run.side_speed*.114)
+ var focus=base+Vector3.UP*(lerpf(1.48,2.07,chase)+run.height*.51)
+ focus+=direction*lerpf(-.5,1.46,chase)+side*(.42+run.side_speed*.114)
  var aim=(rig.position+Vector3.UP*.72).lerp(focus,follow)
  var view=Transform3D(Basis.IDENTITY,cam).looking_at(aim,Vector3.UP)
- g.camera.global_transform=start_view.interpolate_with(view,smoothstep(0.,.73,run.age))
- var goal=(64.5+minf(1.,run.speed/13.)*5.)+lens_offset
- g.camera.fov=goal if snap or g.paused_motion else lerpf(g.camera.fov,goal,1.-exp(-dt*6.))
+ g.camera.global_transform=start_view.interpolate_with(view,smoothstep(0.,HANDOFF,run.age))
+ var rush=smoothstep(4.,18.,run.speed)
+ var goal=65.+(1.6 if g.stable else 6.3)*rush
+ if g.paused_motion:g.camera.fov=clampf(frozen_fov+lens_offset,20.,88.)
+ elif snap:g.camera.fov=prior_fov
+ else:g.camera.fov=lerpf(g.camera.fov,goal,1.-exp(-dt*4.3))

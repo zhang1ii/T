@@ -7,6 +7,12 @@ var out
 var passed=0
 var problems=[]
 var headless
+var min_hull=INF
+var min_water=INF
+var max_move=0.
+var max_turn=0.
+var offscreen=0
+var profile_error=0.
 func _initialize():call_deferred("start")
 func check(condition,label):
  if not condition:
@@ -14,7 +20,29 @@ func check(condition,label):
   print("ISSUE ",label," ",g.nav.point," ",v.action)
  else:passed+=1
 func step(n=1):
- for i in n:g._process(1./30.)
+ for i in n:
+  var view=g.camera.global_transform
+  g._process(1./30.)
+  if not s.active:continue
+  # Sample the columns at the rider with the shader's linear filtering.
+  var r=s.run
+  var x=r.s/r.spot.length*(r.spot.SAMPLES-1)
+  var j=floori(x)
+  var row=r.spot.index
+  var a=s.sea.columns.get_pixel(j,row)
+  var b=s.sea.columns.get_pixel(j+1,row)
+  var w=a.lerp(b,x-j)
+  profile_error=maxf(profile_error,r.wave.distance_to(Vector4(w.r,w.g,w.b,w.a)))
+  var pos=g.camera.global_position
+  var lens=Vector2(pos.x,pos.z)
+  var turn=view.basis.get_rotation_quaternion().angle_to(g.camera.global_basis.get_rotation_quaternion())
+  max_turn=maxf(max_turn,rad_to_deg(turn))
+  max_move=maxf(max_move,pos.distance_to(view.origin))
+  min_water=minf(min_water,pos.y-g.surface_y(lens))
+  if s.run.age<s.HANDOFF:continue
+  var closest=Geometry2D.get_closest_point_to_segment(g.nav.point,s.run.point(),lens)
+  min_hull=minf(min_hull,closest.distance_to(g.nav.point))
+  if not g.camera.is_position_in_frustum(s.rig.global_position+Vector3.UP*.62):offscreen+=1
 func key(code,down):
  var e=InputEventKey.new()
  e.physical_keycode=code
@@ -84,12 +112,28 @@ func start():
   await g.leave_scene(1)
   return
  var board=s.board_point(reef)
+ var board_view=s.waiting_board.global_transform
+ var start_view=g.camera.global_transform
+ var start_clock=g.clock
+ var columns=s.sea.columns.get_data()
+ var mark=reef.at(61.,-.5)
+ var surface=g.surface_y(mark)
+ var before_yaw=g.yaw
+ g.yaw+=PI
+ g.move_player(0.)
+ v.find_action()
+ check(v.action!="surf","look at the board to launch")
+ g.yaw=before_yaw
+ g.move_player(0.)
  tap(KEY_E)
  if not s.active:
   check(false,"board reachable")
   await g.leave_scene(1)
   return
  var r=s.run
+ check(g.clock==start_clock and absf(surface-g.surface_y(mark))<.001 and s.sea.columns.get_data()==columns,"no wave reset or grid shift on E")
+ check(g.camera.global_transform.is_equal_approx(start_view),"no camera cut on E")
+ check(s.rig.position.distance_to(board_view.origin)<.002 and s.rig.basis.z.distance_to(board_view.basis.z)<.002,"same board height and attitude")
  check(not g.body.visible and g.raft.visible and r.point().distance_to(board)<.002 and not s.waiting_board.visible,"launch on the waiting board, keep the boat")
  check(s.rig.skeleton and s.rig.rider.skin and s.rig.clips.has("Air"),"skinned rider and animation loaded")
  tap(KEY_SPACE)
@@ -102,7 +146,8 @@ func start():
  for i in 330:
   if r.phase==r.Phase.RIDING:break
   step()
- check(r.phase==r.Phase.RIDING and n.point==boat and r.wave.y>5.,"catch a moving wave")
+ check(r.phase==r.Phase.RIDING and n.point==boat and r.wave.y>5. and r.age<10.,"catch a moving wave")
+ var first_id=r.caught_id
  step(10)
  await snap("06_stand")
  step(49)
@@ -110,10 +155,14 @@ func start():
  step(82)
  check(r.phase==r.Phase.RIDING and r.wave.z>.85 and r.speed>8. and r.point().distance_to(boat)>30.,"inside the barrel, in sea coordinates")
  await snap("07_tube")
+ var fov=g.camera.fov
  tap(KEY_P)
  var at=r.point()
  var clock_before=g.clock
+ var frozen_view=g.camera.global_transform
+ var frozen_sheet=s.sea.columns.get_data()
  step(18)
+ check(g.camera.global_transform.is_equal_approx(frozen_view) and g.camera.fov==fov and s.sea.columns.get_data()==frozen_sheet,"freeze camera, lens and shared profile")
  check(r.point()==at and g.clock==clock_before and absf(r.clock-clock_before)<.001,"freeze water and board")
  if not headless:
   var count=g.diary.film.size()
@@ -136,38 +185,52 @@ func start():
  check(r.vertical==lift,"no double jump")
  await snap("08_air")
  step(28)
- check(r.landings==1 and r.height==0.,"land")
+ check(r.landings==1 and r.height==0. and r.glide>0.,"land on the same face")
  key(KEY_D,true)
- step(14)
+ for i in 42:
+  step()
+  if r.cross_wave>-.06:break
  check(r.bank>.6 and r.side_speed>1.,"carve up the face")
  await snap("09_cut")
  key(KEY_D,false)
  step(27)
+ check(r.rail>.45 and r.cut_ready,"trim on the high line")
+ await snap("09_high_line")
  key(KEY_A,true)
- step(14)
+ for i in 30:
+  step()
+  if not r.cut_ready:break
  key(KEY_A,false)
- check(r.bank<-.65 and r.side_speed< -1.,"cut back")
+ check(r.bank<-.65 and r.side_speed< -1. and r.glide>.7,"cut back with speed")
+ await snap("09_drop")
  step(45)
  tap(KEY_T)
  step(4)
  await snap("10_sunset")
  tap(KEY_T)
  key(KEY_D,true)
- for i in 70:
+ for i in 103:
   step()
   if r.phase==r.Phase.FALLEN:break
  key(KEY_D,false)
  check(r.phase==r.Phase.FALLEN,"over the lip")
+ var spill=r.point()
  step(10)
  await snap("11_spill")
  step(41)
- check(r.phase==r.Phase.PADDLING and r.s>130.,"remount at the wipeout")
+ check(r.phase==r.Phase.PADDLING and r.point().distance_to(spill)<16. and r.s>130.,"remount at the wipeout")
+ await snap("11_remount")
  key(KEY_W,true)
  for i in 450:
   step()
   if r.elapsed>2.:break
  key(KEY_W,false)
- check(r.phase==r.Phase.RIDING and r.elapsed>1.9 and absf(r.clock-g.clock)<.001,"recatch in world time")
+ check(r.phase==r.Phase.RIDING and r.caught_id>first_id and r.elapsed>1.9 and absf(r.clock-g.clock)<.001,"recatch in world time")
+ print("CAMERA  hull %.2f m  water %.2f m  step %.2f m  turn %.2f deg  offscreen %d"%[min_hull,min_water,max_move,max_turn,offscreen])
+ print("PROFILE  largest column interpolation error ",profile_error)
+ check(profile_error<.045 and s.sea.profile==g.sea_mat.get_shader_parameter("wave_profile") and s.sea.profile==s.sea.spray.get_shader_parameter("wave_profile"),"water, spindrift and board share the same face")
+ check(min_hull>3.1 and min_water>.48,"camera and sightline clear the boat and water")
+ check(max_move<1.25 and max_turn<6. and offscreen==0,"bounded tracking at 30 fps, rider in view")
  await snap("12_again")
  tap(KEY_Y)
  check(s.active and not g.changing_seat,"Y cannot end the ride")
@@ -183,5 +246,8 @@ func start():
  await settle()
  step(7)
  check(v.action=="surf" and v.visible_hint and not s.active,"manual stop inside surf zone")
+ tap(KEY_G)
+ check(v.fishing.phase!=0 and not s.active,"fishing remains available")
+ tap(KEY_ESCAPE)
  print("SURF RESULT ",passed," passed ",problems.size()," failed ",problems)
  await g.leave_scene(0 if problems.is_empty() else 1)

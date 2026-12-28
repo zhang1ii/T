@@ -48,7 +48,8 @@ func splash(amount):
 func tick(dt):
  var run=course.run
  var active=run.phase==run.Phase.RIDING and run.height<.02
- var strength=clampf(run.speed/9.,.0,1.23) if active else .0
+ var rail=clampf(absf(run.side_speed)*.22,0.,1.)
+ var strength=smoothstep(.0,15.,run.speed)*(.91+.26*rail+.22*run.glide) if active else .0
  var p=run.point()
  sweep+=dt
  if sweep>=.071:
@@ -61,12 +62,12 @@ func tick(dt):
  g.sea_mat.set_shader_parameter("board_trail",path)
  var surf_base=course.rig.position
  var axis=course.rig.basis.x
- var lift=absf(run.bank)
- froth+=dt*strength*(289.+lift*167.)
+ var lift=maxf(absf(run.bank),rail)
+ froth+=dt*strength*(231.+lift*168.+run.landing*122.)
  while froth>=1.:
   froth-=1.
   var side=1. if rng.randf()>.5 else -1.
-  var power=.71+maxf(.0,-side*run.bank)*1.11+.45*run.landing
+  var power=.58+strength*.21+maxf(.0,-side*run.bank)*1.04+.42*run.landing
   var end=surf_base+axis*(side*.245)-bow*rng.randf_range(.14,1.12)
   var v=axis*side*rng.randf_range(.72,2.71)*power+Vector3.UP*rng.randf_range(.56,3.21)*power
   v+=bow*rng.randf_range(-1.76,1.64)

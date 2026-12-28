@@ -211,7 +211,8 @@ func pose(run,dt,snap):
   paddling=move_toward(paddling,1. if moving else 0.,dt*5.)
   stroke+=dt*(.84+4.51*paddling)
   paddle_pose(prone,smoothstep(.0,.16,run.elapsed) if riding else .0)
-  if not fallen:center.y+=.182*sin(prone*PI)
+  # Give the leading knee clearance while both feet swing under the hips.
+  if not fallen:center.y+=.225*sin(prone*PI)
  frame_origin=center if snap else frame_origin.lerp(center,1.-exp(-dt*32.))
  for i in target.size():
   var q=target[i] if snap else smoothed[i].slerp(target[i],1.-exp(-dt*lag[i]))
@@ -245,7 +246,7 @@ func plant(amount,stepping):
    # through the step so the shin cannot cut through the board.
    var toe=Vector3(leg.offset.x,.25,.885)
    heel=toe.lerp(heel,amount)+Vector3(.064 if j==0 else .125,.084,0.)*sin(amount*PI)
-   var hinge=Vector3(.5,-.58,.64) if j==0 else Vector3(.0,.34,.94)
+   var hinge=Vector3(.5,-.42,.73) if j==0 else Vector3(.0,.34,.94)
    var axis=Vector3.RIGHT.lerp(hinge,smoothstep(.0,.88,amount))
    var draw=axis.cross(heel-hip).normalized()
    pole=draw.lerp(pole,smoothstep(.87,1.,amount))

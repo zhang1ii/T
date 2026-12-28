@@ -12,10 +12,10 @@ func check(ok,label):
  if not ok:
   failures+=1
   print("FAIL ",label," action=",v.action," pos=",g.pos," port=",n.moored)
-func tap(key):
+func tap(key,down=true):
  var event=InputEventKey.new()
  event.physical_keycode=key
- event.pressed=true
+ event.pressed=down
  g._unhandled_input(event)
 func settle():
  for i in 300:
@@ -54,6 +54,41 @@ func sail(k):
  await settle()
  check(n.moored==k and not n.steering and g.walkable(g.pos),"land "+str(k))
  check(g.diary.place==k and g.diary.tern==(k!=0),"save berth")
+func surf_offshore():
+ var s=g.surf
+ tap(KEY_7)
+ check(n.cruise and n.target==n.FIRST_BREAK+1,"offshore break selected")
+ for j in 1150:
+  if g.changing_seat or not n.cruise:break
+  g._process(.05)
+ await settle()
+ check(n.aboard_tern() and not n.steering and v.action=="surf","longboard visible from stern")
+ if v.action!="surf":return
+ var boat_pos=n.point
+ tap(KEY_E)
+ if not s.active:
+  check(false,"launch from Tern")
+  return
+ check(s.spot.index==1 and not g.body.visible,"outer reef, no first-person body")
+ tap(KEY_W)
+ for j in 330:
+  g._process(1./30.)
+  if s.run.elapsed>1.2:break
+ tap(KEY_W,false)
+ check(s.run.phase==s.Ride.Phase.RIDING and s.run.speed>8.,"catch the offshore set")
+ for j in 104:g._process(1./30.)
+ check(s.run.phase==s.Ride.Phase.RIDING and n.point==boat_pos,"free ride beside a stopped Tern")
+ var args=OS.get_cmdline_user_args()
+ if DisplayServer.get_name()!="headless" and args.size()>1:
+  await RenderingServer.frame_post_draw
+  check(root.get_texture().get_image().save_png(args[-1].path_join("offshore.png"))==OK,"outer wave photo")
+ tap(KEY_R)
+ await settle()
+ check(not s.active and n.aboard_tern() and n.point==boat_pos and g.walkable(g.pos) and not g.body.visible,"return to same stern")
+ tap(KEY_E)
+ await settle()
+ check(n.steering and n.tern,"resume pilot boat after ride")
+
 func verify_save():
  var folder=OS.get_cmdline_user_args()[-1]
  if folder=="sandbox":return
@@ -127,6 +162,7 @@ func start():
  tap(KEY_E)
  await settle()
  check(n.steering and orbit_radius()>8.,"resume outside")
+ await surf_offshore()
  await sail(1)
  verify_save()
  check(not g.walkable(Vector2.ZERO),"remote pier bounds")

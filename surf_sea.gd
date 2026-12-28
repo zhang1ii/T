@@ -11,6 +11,7 @@ var mist=[]
 var game
 var lod=[]
 var previous_time=-1.
+var previous_center=Vector2.INF
 
 func setup(g):
  game=g
@@ -73,8 +74,8 @@ func nearby(p:Vector2):
 
 func swell(p:Vector2,t:float)->float:
  for spot in spots:
-  var h=spot.swell(p,t)
-  if h>0.:return h*smoothstep(3.3,8.6,p.distance_to(game.nav.point))
+  var h=spot.swell(p,t,smoothstep(3.3,8.6,p.distance_to(game.nav.point)))
+  if h>0.:return h
  return 0.
 
 func update(center:Vector2):
@@ -94,16 +95,32 @@ func update(center:Vector2):
   mist[i].visible=distance<202.
   var level=0 if distance<56. else (1 if distance<160. else 2)
   if sheet.mesh!=lod[i][level]:sheet.mesh=lod[i][level]
-  if sheet.visible and t==previous_time:continue
+  if sheet.visible and t==previous_time and center==previous_center:continue
   sheet.visible=true
   refresh=true
-  var step=spot.length/(Break.SAMPLES-1.)
-  var fade=1.-smoothstep(475.,690.,distance)
-  for j in Break.SAMPLES:
-   var s=j*step
-   var w=spot.sample(s,t)
-   # Distant waves merge into rolling swell beyond the spray draw distance.
-   var far=smoothstep(64.,135.,absf(s-p.x))
-   columns.set_pixel(j,i,Color(w.x,w.y*fade*(1.-.81*far),w.z*(1.-far),w.w*(1.-far)))
+  write_row(spot,p,t)
  if refresh:profile.update(columns)
  previous_time=t
+ previous_center=center
+
+func write_row(spot:Break,p:Vector2,t:float):
+ # Sample every column near the board. On distant lengths of the reef,
+ # interpolate between aligned columns instead of solving each crest.
+ var hull:=spot.local(game.nav.point)
+ var step:=spot.length/(Break.SAMPLES-1.)
+ var previous:=Color()
+ var last:=0
+ for j in Break.SAMPLES:
+  var s:=j*step
+  var distance:=Vector2(s-p.x,p.y).length()
+  var stride:=1 if distance<29. else (2 if distance<68. else (4 if distance<156. else 8))
+  if j%stride:continue
+  var w:=spot.sample(s,t,hull)
+  var far:=smoothstep(102.,263.,distance)
+  var fade:=1.-smoothstep(475.,690.,distance)
+  var column:=Color(w.x,w.y*fade*(1.-.73*far),w.z*(1.-far),w.w*(1.-far))
+  for k in range(last+1,j):
+   columns.set_pixel(k,spot.index,previous.lerp(column,float(k-last)/(j-last)))
+  columns.set_pixel(j,spot.index,column)
+  previous=column
+  last=j

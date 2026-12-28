@@ -135,7 +135,7 @@ void fragment(){
  float wake=wake_fan(pilot_boat?local*vec2(1.59,1.):local,throttle);
  float board_shadow=0.;
  if(surfing && r<20. && breaker.y<2.2){
-  vec2 board=along(xz-sea_center+sun.xz*.19,board_bow);
+  vec2 board=along(xz-board_trail[0].xy+sun.xz*.19,board_bow);
   board_shadow=(1.-smoothstep(.05,.51,boundary(board,vec2(.265,1.19))))*(1.-smoothstep(.0,1.3,surf_state.x));
   float fan=abs(abs(board.x)-.21-.225*board.y);
   wake+=.78*surf_state.y*smoothstep(-.22,.73,board.y)*(1.-smoothstep(.94,3.9,board.y))*(1.-smoothstep(.03,.49,fan));
