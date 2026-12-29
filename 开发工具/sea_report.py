@@ -5,10 +5,14 @@ Required subfolders: before, after (shots.json, PNGs and frames.json).
 Optional pair: before_uncapped, after_uncapped (frames.json only).
 Optional subfolder: boats (shots.json and PNGs from boat_views.gd).
 Optional video: passage.mp4 and passage/*.json from sea_passage.gd.
+Optional long voyage: endurance/ with shots.json, voyage.csv and 8 PNGs.
+Matched settings also produce frames.csv and optionally frames_uncapped.csv
+with one row per frame in measurement order. All intervals are in microseconds.
 For repeated benchmarks use --pool run1 run2, with the same before/after
 frame directories under each run. Originals are retained for inspection.
 """
 import argparse
+import csv
 import json
 import math
 from html import escape
@@ -204,6 +208,46 @@ def pool(root, names):
         path.parent.mkdir(exist_ok=True)
         path.write_text(json.dumps(combined, ensure_ascii=False, allow_nan=False, indent=2)+"\n",
                         encoding="utf-8")
+    return "before_uncapped" in outputs
+
+
+def frame_plot(root, suffix, a, b, old, new):
+    """Plot one run at a time. Never draw lines across restarts."""
+    per_run = a.get("samples_per_run", a["samples"])
+    runs = a.get("runs", 1)
+    if per_run < 2 or per_run*runs != a["samples"] or diff(a, b, SETTINGS):
+        return ""
+    if b.get("samples_per_run", b["samples"]) != per_run or b.get("runs", 1) != runs:
+        return ""
+    scenes = "".join(f'<option value="{key}">{name}</option>' for key, name in CASES.items())
+    choices = "".join(f'<option>第 {i+1} 轮</option>' for i in range(runs))
+    samples = {key: [side[key]["frame_us"] for side in (old, new)] for key in CASES}
+    series = json.dumps(samples, allow_nan=False, separators=(",", ":")).replace("<", r"\u003c")
+    csv_path = root / f"frames{suffix}.csv"
+    with csv_path.open("w", encoding="utf-8", newline="") as stream:
+        writer = csv.writer(stream, lineterminator="\n")
+        fields = [f"{key}_{version}_us" for key in CASES for version in ("before", "after")]
+        writer.writerow(["run", "frame", *fields])
+        for i in range(a["samples"]):
+            run, frame = divmod(i, per_run)
+            writer.writerow([run + 1, frame + 1, *(times[i] for pair in samples.values() for times in pair)])
+    return f"""<details class="trace" open>
+    <summary>逐帧耗时 · 每轮 {per_run} 帧</summary>
+    <nav aria-label="帧耗时曲线">
+    <select aria-label="性能场景">{scenes}</select><select aria-label="测量轮次">{choices}</select>
+    <button class="prior">原版最慢帧</button><button class="current">本版最慢帧</button>
+    <output></output><a href="{csv_path.name}" download>下载原始帧耗时</a></nav>
+    <div class="chart">
+      <span class="limit"></span><span class="target">16.67</span><span class="floor">0</span>
+      <svg viewBox="0 0 1000 200" preserveAspectRatio="none" aria-hidden="true">
+        <line class="budget" x1="0" x2="1000" />
+        <polyline class="prior"/><polyline class="current"/><line class="cursor" y1="0" y2="200" />
+      </svg>
+      <input aria-label="逐帧查看耗时" type="range" min="1" max="{per_run}" value="1">
+      <div class="scale"><span>第 1 帧</span><span>第 {per_run} 帧</span></div>
+    </div>
+    <p>纵轴为毫秒，虚线表示 60 FPS 的单帧预算。拖动滑块或用方向键查看同一采样序号。两版单独运行，动态场景的航迹可能不同。</p>
+    <script type="application/json">{series}</script></details>"""
 
 
 def performance(root, suffix, title):
@@ -243,7 +287,7 @@ def performance(root, suffix, title):
                  + "<br>".join(changes) + "</details>")
     return f"""<section><header><h2>{title}</h2>{sources}</header>{info}
     <div class="scroll" tabindex="0"><table><thead><tr><th>原版 → 改版</th>{hdr}</tr></thead>
-    <tbody>{''.join(rows)}</tbody></table></div></section>"""
+    <tbody>{''.join(rows)}</tbody></table></div>{frame_plot(root, suffix, a, b, old, new)}</section>"""
 
 
 def boats(root):
@@ -271,6 +315,13 @@ def boats(root):
                 shot = results[key]
                 if shot["tern"] != (ship == "tern") or shot["exterior"] != (view != "helm"):
                     raise ValueError(f"船型或镜头与文件名不符 {key}")
+                if view == "flank":
+                    helm = results[ship + "_" + name]
+                    fields = {"time_s": "时刻", "boat": "船位", "course_rad": "航向",
+                              "heave": "升沉", "pitch": "纵摇", "roll": "横摇", "impact": "拍水"}
+                    mismatched = diff(shot, helm, fields)
+                    if mismatched:
+                        raise ValueError(f"{key} 与驾驶视角的{'、'.join(mismatched)}不一致")
                 x, z = shot["boat"]
                 values = [
                     ["位置 X / Z", f"{x:.2f} / {z:.2f} m"],
@@ -286,6 +337,10 @@ def boats(root):
                     values.append(["舱顶采样点", shot["roof_samples"]])
                     if shot["roof_samples"] < 35:
                         flags.append("舱顶可能被挡")
+                if view == "flank" and "hull_samples" in shot:
+                    values.append(["船上红色标记采样点", shot["hull_samples"]])
+                    if shot["hull_samples"] < 35:
+                        flags.append("侧拍船体可能被挡")
                 order.append({"key": key, "tick": name, "time": round(shot["time_s"], 3),
                               "values": values, "warning": " · ".join(flags)})
             runs[ship][view] = order
@@ -330,11 +385,79 @@ def passage(root):
     <span id="frameNo"></span><button id="nextFrame" aria-label="下一帧">›</button>
     <span id="record"></span><a href="passage/passage.json" target="_blank">采集记录 ↗</a></div>
     <p>点击章节可跳转，使用左右小箭头逐帧查看。坐标和航向对应船体，航向从正北顺时针计算。
-    木筏侧漂段全程熄火，燕鸥号越峰段持续给定加速指令。冲浪时原船下锚，板速为沿浪线的分量。</p>"""
+    木筏侧漂段全程熄火，燕鸥号越峰段每步将动力速度设为加速档。冲浪时原船下锚，转弯会改变沿浪线的前进速度。</p>"""
     return controls, frames
 
 
-def build(root):
+def endurance(root):
+    """Show measured 10-second peaks without interpolating the unsaved frames."""
+    folder = root / "endurance"
+    if not folder.exists():
+        return ""
+    setup, pictures = read(folder, "shots")
+    with (folder / "voyage.csv").open(encoding="utf-8", newline="") as data:
+        rows = [{k: float(v) for k, v in r.items()} for r in csv.DictReader(data)]
+    if ([row["sim_s"] for row in rows] != list(range(10, 781, 10))
+            or not all(math.isfinite(v) for row in rows for v in row.values())
+            or rows[0]["elapsed_s"] <= 0
+            or any(b["elapsed_s"] <= a["elapsed_s"] for a, b in zip(rows, rows[1:]))):
+        raise ValueError("长航数据不完整")
+    end = [rows[-1]["x"], rows[-1]["z"]]
+    distance = math.hypot(*end) / 1000
+    if distance < 12 or any(r["visits"] != min(6, (.96*r["x"] + .28*r["z"]) // 1800) for r in rows):
+        raise ValueError("长航路线或沿途浪区计数不符")
+    if any(row["max_dy_m"] < 0 for row in rows):
+        raise ValueError("升沉变化记录应为绝对值")
+    labels = [("departure", "出发"), *((f"pass_{i:02d}", f"浪区 {i}") for i in range(1, 7)),
+              ("arrival", "终点")]
+    cards = []
+    previous_time = 0
+    for key, label in labels:
+        check_image(folder, key)
+        shot = pictures[key]
+        x, z = shot["boat"]
+        if (not shot["tern"] or shot["black_pixels"] > 8 or not all(map(math.isfinite, (x, z)))
+                or not previous_time < shot["time_s"] <= 781.001):
+            raise ValueError(f"长航画面需要复核 {key}")
+        previous_time = shot["time_s"]
+        km = math.hypot(x, z) / 1000
+        cards.append(f'<a href="endurance/{key}.png" target="_blank" rel="noopener">'
+                     f'<img src="endurance/{key}.png" loading="lazy" alt="燕鸥号 · {label}">'
+                     f'{label} · {km:.2f} 公里</a>')
+    if math.dist(pictures["arrival"]["boat"], end) > .01 or abs(previous_time - 781) > .001:
+        raise ValueError("长航终点与截图位置不一致")
+    peak = max(rows, key=lambda row: row["max_dy_m"])
+    bars = []
+    for row in rows:
+        seconds, dy = int(row["sim_s"]), row["max_dy_m"]
+        h = max(1, 100 * dy / max(peak["max_dy_m"], .001))
+        bars.append(f'<span style="height:{h:.3f}%" title="{seconds-10}–{seconds} 秒 · {dy:.4f} 米"></span>')
+    memory = []
+    for key, label in (("objects", "对象数"), ("nodes", "节点数"), ("resources", "资源数"),
+                       ("static_bytes", "静态内存"), ("video_bytes", "显存"),
+                       ("texture_bytes", "纹理"), ("buffer_bytes", "渲染缓冲")):
+        early, warm, last = [int(rows[i][key]) for i in (0, 11, -1)]
+        memory.append(f'<tr><th>{label}</th><td>{early:,}</td><td>{warm:,}</td><td>{last:,}</td>'
+                      f'<td>{last-warm:+,}</td></tr>')
+    sec = int(peak["sim_s"])
+    return f"""<section id="endurance"><header><h2>燕鸥号 · 连续领航，距起点 {distance:.2f} 公里</h2>
+    <a href="endurance/voyage.csv">计数原表</a><a href="endurance/shots.json" target="_blank">机位记录 ↗</a></header>
+    <p>{value('gpu', setup['gpu'])} · {value('window_px', setup['window_px'])} · 514 个浪区登记在册。
+    领航连续绘制 23,400 帧，每帧推进两个 1/60 秒物理步，经过 6 个沿途浪区。
+    780 秒模拟航程实际用时 {rows[-1]['elapsed_s']:.1f} 秒，含沿途截图与记录，终点截图另存。帧率另测。点击缩略图查看各站原图。</p>
+    <div class="stops">{''.join(cards)}</div>
+    <h3>相邻帧升沉变化</h3>
+    <p>每柱为 10 秒模拟时间内的最大绝对变化。全程峰值为 {peak['max_dy_m']:.3f} 米，出现在第 {sec-10} 至 {sec} 秒。</p>
+    <div class="heave" aria-hidden="true">{''.join(bars)}</div>
+    <div class="scale"><span>0 秒</span><span>390 秒</span><span>780 秒</span></div>
+    <details><summary>展开查看对象和内存计数</summary>
+    <p>内存单位为字节。Godot 每 10 秒读取一次计数器，采集脚本也会保留每个机位的参数。</p>
+    <div class="scroll" tabindex="0"><table><thead><tr><th>指标</th><th>第 10 秒</th><th>第 120 秒</th>
+    <th>第 780 秒</th><th>120 至 780 秒净变化</th></tr></thead><tbody>{''.join(memory)}</tbody></table></div>
+    </details></section>"""
+
+
+def build(root, include_uncapped=True):
     shot_settings, pairs = shots(root)
     gallery, runs = boats(root)
     link = '<a href="#boats">船体受浪</a>' if runs else ""
@@ -347,14 +470,21 @@ def build(root):
         <video id="clip" controls playsinline preload="metadata" poster="after/south_day.png" src="passage.mp4"></video>
         {controls}
         <p>依次展示南湾来浪、木筏熄火侧漂、燕鸥号越峰、转弯尾流、冲浪入管和黄昏归港。游戏内分段录制，无声，每秒 30 帧。片段不参与帧率统计。</p></section>"""
+    long_run = endurance(root)
+    if long_run:
+        link += '<a href="#endurance">长航记录</a>'
+    if (root.parent / "验收数据" / "图形回归" / "gallery.html").is_file():
+        link += '<a href="../验收数据/图形回归/gallery.html">回归图集 ↗</a>'
     options = "".join(f'<option value="{key}">{num:02}　{name}</option>'
                       for num, (key, name) in enumerate(SCENES.items(), 1))
-    tables = performance(root, "", "实机帧耗时") + performance(root, "_uncapped", "独立诊断 · 解除限帧")
+    tables = performance(root, "", "实机帧耗时")
+    if include_uncapped:
+        tables += performance(root, "_uncapped", "独立诊断 · 解除限帧")
     data = json.dumps([pairs, runs, frames], ensure_ascii=False, allow_nan=False).replace("<", r"\u003c")
     output = root / "index.html"
     output.write_text(PAGE.replace("@@OPTIONS@@", options).replace("@@SETTINGS@@", shot_settings)
                       .replace("@@BOATS@@", gallery).replace("@@BOAT_LINK@@", link)
-                      .replace("@@VIDEO@@", video).replace("@@TABLES@@", tables)
+                      .replace("@@VIDEO@@", video + long_run).replace("@@TABLES@@", tables)
                       .replace("@@DATA@@", data), encoding="utf-8")
     print(output)
 
@@ -377,7 +507,7 @@ BOAT_SECTION = """<section id="boats">
 <p>切换船型可查看相同步数的画面。驾驶与舷侧取自同一次穿浪，转向和停船另行拍摄。点图可看原图。</p>
 <details><summary>读数与遮挡检查 · @@HW@@</summary>
 航向以正北为 0°，顺时针增加。升沉相对静水面计算，拍水强度取值为 0 到 1。
-燕鸥号驾驶画面中，红色舱顶的采样点少于 35 个时提示检查遮挡。纯黑像素超过 8 个时提示复核水面。</details>
+燕鸥号驾驶画面检查红色舱顶。两船舷侧画面检查红旗、救生圈或舱顶。红色采样点少于 35 个时提示检查遮挡。纯黑像素超过 8 个时提示复核水面。</details>
 </section>"""
 
 
@@ -395,6 +525,19 @@ video{display:block;width:100%;aspect-ratio:16/9;border-radius:10px}
 #telemetry button{padding:0 12px;font-size:21px}
 #telemetry a{margin-left:auto}
 #record{color:var(--sea)}
+.stops{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr));gap:14px}
+.stops a{font-size:14px;text-decoration:none}.stops img{border-radius:8px;margin-bottom:5px}
+.heave{display:flex;align-items:flex-end;gap:clamp(1px,.22vw,4px);height:110px;border-bottom:1px solid var(--line)}
+.heave span{background:var(--sea);flex:1}.heave span:hover{background:#ffc883}
+.scale{display:flex;justify-content:space-between;color:var(--dim);font-size:13px;margin:4px 0 10px}
+.trace{margin:16px 0}.trace nav{margin:8px 0 16px;gap:7px}
+.trace output{margin:0 0 0 auto;color:var(--ink)}.trace .prior{color:#ffc883}.trace .current{color:var(--sea)}
+.chart{margin-left:54px;position:relative}.chart svg{display:block;width:100%;height:200px;background:#102b37}
+.chart>span{position:absolute;right:calc(100% + 7px);transform:translateY(-50%);font-size:12px}
+.chart .limit{top:0}.chart .floor{top:200px}.chart .target{color:var(--ink)}
+.chart polyline,.chart line{fill:none;stroke:currentColor;stroke-width:1.5;vector-effect:non-scaling-stroke}
+.chart .budget{stroke-dasharray:5 5;stroke-opacity:.65}.chart .cursor{stroke:white}
+.chart input{display:block;width:100%;margin:8px 0 0;accent-color:var(--sea);cursor:ew-resize}
 main{max-width:1280px;margin:auto;padding:22px clamp(12px,3vw,36px) 72px}
 h1,h2{font-weight:600;line-height:1.3;margin:0 auto 0 0}
 h1{font-size:clamp(21px,3vw,29px)}h2{font-size:21px}
@@ -534,6 +677,38 @@ byId('split').onclick=()=>layout(false);byId('side').onclick=()=>layout(true);
 slider.oninput=()=>stage.style.setProperty('--x',slider.value+'%');
 scene.value='south';layout(false);slider.oninput();show();
 
+for(const plot of document.querySelectorAll('.trace')){
+ const find=sel=>plot.querySelector(sel), [which,round]=plot.querySelectorAll('select');
+ const data=JSON.parse(find('script').textContent), bar=find('input'), count=+bar.max;
+ const X=i=>1000*i/(count-1), ms=t=>(t/1000).toFixed(3);
+ let curves;
+ function point(){
+  const i=+bar.value-1, line=find('.cursor');
+  line.setAttribute('x1',X(i));line.setAttribute('x2',X(i));
+  const text='第 '+(i+1)+' 帧　原版 '+ms(curves[0][i])+' ms　→　本版 '+ms(curves[1][i])+' ms';
+  find('output').textContent=text;bar.setAttribute('aria-valuetext',text);
+ }
+ function peak(whichLine){
+  const values=curves[whichLine];
+  bar.value=values.indexOf(Math.max(...values))+1;point();
+ }
+ function draw(){
+  const start=round.selectedIndex*count;
+  curves=data[which.value].map(times=>times.slice(start,start+count));
+  const limit=Math.max(20000,Math.ceil(Math.max(...curves.flat())/5000)*5000);
+  const Y=t=>200*(1-t/limit), y=Y(1000000/60);
+  find('.limit').textContent=limit/1000+' ms';find('.target').style.top=y+'px';
+  find('.budget').setAttribute('y1',y);find('.budget').setAttribute('y2',y);
+  plot.querySelectorAll('polyline').forEach((line,k)=>{
+   line.setAttribute('points',curves[k].map((v,i)=>X(i).toFixed(2)+','+Y(v).toFixed(2)).join(' '));
+  });
+  peak(1);
+ }
+ bar.oninput=point;which.onchange=round.onchange=draw;
+ find('button.prior').onclick=()=>peak(0);find('button.current').onclick=()=>peak(1);
+ which.value='mana';draw();
+}
+
 if(frames){
  const video=byId('clip'),buttons=[...byId('chapters').children];
  let current=-1;
@@ -542,7 +717,7 @@ if(frames){
   if(i===current)return;
   current=i;
   const [x,z,course,y,speed,motor,board]=frames[i];
-  const status=board===null?'对地 '+speed.toFixed(2)+' m/s　动力指令 '+motor.toFixed(2)+' m/s':'沿浪板速 '+board.toFixed(2)+' m/s';
+  const status=board===null?'对地 '+speed.toFixed(2)+' m/s　动力速度 '+motor.toFixed(2)+' m/s':'冲浪板速 '+board.toFixed(2)+' m/s';
   byId('frameNo').textContent='帧 '+String(i).padStart(3,'0');
   byId('record').textContent='X '+x.toFixed(2)+'　Z '+z.toFixed(2)+'　航向 '+course+'　升沉 '+y.toFixed(2)+' m　'+status;
   buttons.forEach((b,j)=>b.setAttribute('aria-pressed',String(i>=+b.dataset.frame && (j+1===buttons.length || i<+buttons[j+1].dataset.frame))));
@@ -613,8 +788,9 @@ if __name__ == "__main__":
     try:
         args = parser.parse_args()
         root = args.root.resolve()
-        if args.pool:
-            pool(root, args.pool)
-        build(root)
+        # A reused root may still have diagnostics from an older experiment.
+        # Only link the measurements actually combined in this invocation.
+        include_uncapped = pool(root, args.pool) if args.pool else True
+        build(root, include_uncapped)
     except (OSError, ValueError, KeyError, TypeError) as error:
         parser.error(str(error))

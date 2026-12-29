@@ -114,9 +114,12 @@ func nearby(p:Vector2)->Break:
 
 # Reduce phase around a local origin *before* converting to GPU floats.
 # Crossing a grid or time boundary never starts a fresh wave.
+static func epoch_at(t:float)->float:
+ return floorf(t/128.)*128.
+
 func bind_spectrum(materials:Array,p:Vector2,t:float,fresh:=false):
  var origin:=(p/256.).floor()*256.
- var epoch:=floorf(t/128.)*128.
+ var epoch:=epoch_at(t)
  if not fresh and origin==spectrum_origin and epoch==spectrum_epoch:return
  spectrum_origin=origin
  spectrum_epoch=epoch

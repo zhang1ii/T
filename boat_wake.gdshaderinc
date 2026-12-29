@@ -27,7 +27,7 @@ vec3 stern_trace(vec2 p){
   }
   newer=older;
  }
- return vec3(sqrt(best),max(.0,clock-knot.x),knot.y);
+ return vec3(sqrt(best),max(.0,wave_time-knot.x),knot.y);
 }
 
 float boat_froth(vec2 local,vec2 chop,vec2 swell,float wet_side){

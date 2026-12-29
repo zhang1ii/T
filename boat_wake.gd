@@ -1,6 +1,7 @@
 extends Node3D
 # The current stern is continuous. Only the older, world-space knots are
 # uploaded at 5 Hz. Spray uses the boat's existing probes, with no resampling.
+const Ocean=preload("res://ocean_swell.gd")
 const KNOTS=12
 const INTERVAL=.2
 const LIFE=(KNOTS-1)*INTERVAL
@@ -21,6 +22,8 @@ var pool:=MultiMesh.new()
 var mist:=ShaderMaterial.new()
 var cursor:=0
 var last_drop:=-INF
+var epoch:=.0
+var launches:=PackedColorArray()
 var residual:=Vector2.ZERO
 var rng:=RandomNumberGenerator.new()
 var dusk:=false
@@ -29,6 +32,7 @@ func setup(game):
  g=game
  g.sea_mat.set_shader_parameter("wake_life",LIFE)
  track.resize(KNOTS)
+ launches.resize(DROPS)
  rng.seed=3107
  pool.transform_format=MultiMesh.TRANSFORM_3D
  pool.use_custom_data=true
@@ -54,6 +58,24 @@ func clear():
  g.sea_mat.set_shader_parameter("wake_nodes",0)
  g.sea_mat.set_shader_parameter("wake_load",load_state)
 
+# Rebase active timestamps together with the spectral clock. Negative
+# birth times keep in-flight drops continuous across a boundary. Expired
+# slots stay expired even if a sparse stream has not overwritten the pool.
+func rebase(start:float):
+ var shift:=epoch-start
+ epoch=start
+ if count:
+  for i in count:
+   var knot:=track[i]
+   knot.z+=shift
+   track[i]=knot
+  g.sea_mat.set_shader_parameter("wake_track",track)
+ for i in pool.visible_instance_count:
+  var drop:=launches[i]
+  drop.a=maxf(-1.,drop.a+shift)
+  launches[i]=drop
+  pool.set_instance_custom_data(i,drop)
+
 func tick(dt:float):
  var n=g.nav
  var t:float=g.clock
@@ -71,6 +93,8 @@ func tick(dt:float):
  if n.moored>=0 or g.camera.global_position.distance_squared_to(n.world(n.point))>3600.:
   if count or pool.visible_instance_count or load_state!=Vector4.ZERO:clear()
   return
+ var start:=Ocean.epoch_at(t)
+ if epoch!=start:rebase(start)
  var m=g.motion
  var bow:Vector2=n.forward()
  var right:=Vector2(-bow.y,bow.x)
@@ -108,10 +132,10 @@ func tick(dt:float):
    pool.visible_instance_count=0
    cursor=0
   else:
-   mist.set_shader_parameter("clock",t)
+   mist.set_shader_parameter("clock",t-epoch)
 
 func record(p:Vector2,t:float,energy:float):
- var tip:=Vector4(p.x,p.y,t,energy)
+ var tip:=Vector4(p.x,p.y,t-epoch,energy)
  g.sea_mat.set_shader_parameter("wake_tip",tip)
  if count and t+.00001<next_knot:return
  next_knot=(next_knot if count else t)+INTERVAL
@@ -165,7 +189,8 @@ func emit_rail(i:int,dt:float,bow:Vector2,right:Vector2,speed:float,prop:float,l
   var radius:=rng.randf_range(.025,.15)*(.66+.58*strength)
   if rng.randf()<.16:radius*=2.5
   pool.set_instance_transform(cursor,Transform3D(Basis.from_scale(Vector3.ONE*radius),start))
-  pool.set_instance_custom_data(cursor,Color(v.x,lift,v.y,g.clock-age))
+  launches[cursor]=Color(v.x,lift,v.y,g.clock-epoch-age)
+  pool.set_instance_custom_data(cursor,launches[cursor])
   cursor=(cursor+1)%DROPS
  if pool.visible_instance_count<DROPS:pool.visible_instance_count=mini(pool.visible_instance_count+amount,DROPS)
  last_drop=g.clock

@@ -4,9 +4,9 @@ extends "res://开发工具/sea_benchmark.gd"
 # godot --resolution 1600x900 --script 开发工具/boat_views.gd -- sandbox shots /absolute/output
 
 func roof_samples(img:Image) -> int:
- # The vermilion roof is visible against blue water in these daytime
- # shots. This also detects a folded sheet in front of the cabin, which
- # a single-valued query at the bottom of a barrel cannot detect.
+ # The Tern's red roof and the raft's flag and lifebuoy stand out against
+ # blue water. This detects a folded sheet hiding a hull even when the
+ # single-valued waterline query at the bottom of a barrel is clear.
  var count:=0
  for y in range(180,730,3):
   for x in range(515,1085,3):
@@ -41,6 +41,9 @@ func capture(label:String,eye:=Vector3.INF,aim:=Vector3.ZERO) -> void:
   if nav.tern and not external:
    info.roof_samples=roof_samples(img)
    if info.roof_samples<35:errors.append(label+" cabin hidden by the lip")
+  if "_side_" in label:
+   info.hull_samples=roof_samples(img)
+   if info.hull_samples<35:errors.append(label+" hull hidden in side view")
   results[label]=info
   print("VIEW ",label," height ",info.heave," impact ",info.impact)
  g.camera.global_transform=transform
@@ -70,8 +73,10 @@ func strike(tern:bool) -> void:
    await capture(id+"_%03d"%tick)
   if tick in [114,126,142]:
    var aim:Vector3=nav.world(nav.point,g.motion.heave+.92)
-   var flank:Vector2=reef.line*8.9-dir*5.8
-   await capture(id+"_side_%03d"%tick,aim+nav.world(flank,6.5),aim)
+   # Look along the open barrel, below the lip. The same camera offset
+   # works for both vessels without changing their physics or the wave.
+   var flank:Vector2=reef.line*8.5-dir*4.5
+   await capture(id+"_side_%03d"%tick,aim+nav.world(flank,1.5),aim)
 
 func turn(tern:bool) -> void:
  var id:="tern" if tern else "raft"
