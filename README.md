@@ -17,16 +17,22 @@
 在玛纳靠岸后，沿跳板走到左侧绳栏旁，看向蓝白色燕鸥号的驾驶舱，出现「驾驶燕鸥号」时按 **E**。抬头瞄准舱顶灯按 **E** 可单独开关探照灯。
 
 - **W / S** 前进、倒船，**A / D** 转向，**Shift** 加速。**Z** 切换近、远两档船尾跟随距离，鼠标环顾四周，**L** 开关探照灯。
-- **Tab** 选航点，**空格** 切换领航。**X** 停船到船尾，**G** 抛竿，远离泊位时按 **E** 重新掌舵。
+- **Tab** 选航点，**空格** 切换领航。**X** 停船到船尾，**G** 拿竿，远离泊位时按 **E** 重新掌舵。
 - 靠近码头按 **E** 上岸。科罗和奥诺可在栈桥尽头面向船头按 **E** 再出发。回到玛纳后默认回到木筏，两艘船都可选择。海上退出仍从上次安全靠泊处恢复。
 
-## 一趟钓鱼小航程
+## 钓鱼 2.0 · 第一尾鱼
 
-1. 在起点站上甲板，按 **G** 抛竿。浮漂下沉、出现「咬钩了」时，在 2.6 秒内再按 **G** 或点鼠标左键。按 Esc 或右键可收线。空竿没有损失。
-2. 按 **B** 看鱼获和下一处建议。先试试近岸的两种鱼，再驶出近海，找蓝翼飞鱼和条纹鲣。海图切为外海视图时，鱼群也会改变。
-3. 船上按 **Tab**，将鼠标指向「琥珀流」或「白帆礁」后按 **空格**。也可以在舵旁按 **E** 掌舵，再按 **4** 或 **5** 直接出发。抵达时会自动停船离舵。自己开船时按 **X** 停船。
-4. 琥珀流距起点约 500 米，橙色浮标旁有金背鰤。白帆礁距起点约 1.33 公里，青色浮标旁有白帆蝶鱼。钓场中心周围 65 米内，第一尾优先遇到当地特有鱼。按 **B** 可确认所在海域。
-5. 可以继续向外航行。靠近礁石前注意浅水提示，擦过时船会顺岸滑动，正对礁石时可按 **S** 倒船再转弯。回程在甲板上打开海图，指向任意港口按 **空格** 领航。
+1. 在起点甲板上轻按 **G** 拿竿。驾驶中先按 **X** 停船离舵。移动鼠标瞄准开阔水面，按住**左键或 G** 蓄力，看到落点合适就松开。也可以直接长按 G 起竿蓄力。鱼影成群、泛起细圈的地方等得更短。
+2. 浮漂轻点时先观察，看到「咬钩了」就按住**左键或 G** 提竿并收线。小鱼可以一直收。大鱼冲刺时松开，等它缓下来再按住。线轮打滑会多放出一点线，鱼还在。错过第一次沉漂还有一次机会。
+3. 鱼被托到眼前时，移动鼠标转动鱼体，按 **Q** 或点左键拍照。按 **G** 再来一竿，**N** 看刚钓到的鱼，**Esc** 或右键收起。按 **J** 翻看带鱼名和尺寸的照片。
+4. **B** 看鱼获背包，**N** 打开独立的海洋图鉴。在左页点鱼种，或用 **A / D**、滚轮翻页。拖动右页的鱼体，按 **W / S** 翻看历次个体记录。尚未发现的鱼会显示剪影和栖息地线索。
+
+### 去哪里找鱼
+
+- 在近岸试试银鳞沙丁和青衣鹦嘴鱼。驶出近海后，留意蓝翼飞鱼和条纹鲣。拿竿瞄准时按 **X** 切换鲜虾与亮片，按 **Z** 切换轻梢竿与远投竿。
+- 在船上按 **Tab**，指向钓场后按**空格**领航，或掌舵时按 **4** 去琥珀流、**5** 去白帆礁。橙色浮标旁有金背鰤，青色浮标旁能找到白帆蝶鱼。
+- 从白帆礁向远离岛礁的方向再开约百米，停船拿竿，确认落点标为「深水」。试试先按 **T** 切换黄昏，再拿竿找霞光灯笼鱼。
+- [鱼种、水域、存档和测试说明](docs/fishing.md)列出了 12 种鱼的分布、旧档处理，以及两条原有领航路线和沿岸滑行的已知问题。
 
 ## 在海上冲浪
 
@@ -48,7 +54,8 @@
 | 驾驶 | 在舵旁按 E 掌舵或解缆。W 和 S 前进、倒船，A 和 D 转向，普通航速 13 米/秒，Shift 加速至 23 米/秒。靠近泊位按 E 靠泊。X 停船离舵。 |
 | 海图 | Tab 展开或收起纸质海图。点图案或地名标记目的地，也可以按 1、2、3 选港口，4、5 选钓场，6、7 选浪区。掌舵时点选会直接领航。在船上展开海图，指向目的地按空格也能出发。 |
 | 领航 | 掌舵时按空格开启或关闭领航。手动转向、给油也会接管驾驶。 |
-| 钓鱼 | 停船离舵后站在甲板上按 G 抛竿。咬钩时 G 或左键提竿。Esc 或右键收线。B 查看或收起鱼获背包。 |
+| 钓鱼 | G 拿竿，鼠标瞄准，按住左键或 G 蓄力，松开抛竿。沉漂时按住提竿收线，鱼冲刺时松开。X 换饵，Z 换竿。右键或 Esc 收竿。 |
+| 鱼获与图鉴 | 捧鱼时 Q 或左键拍照，G 再钓。B 背包，N 图鉴，A / D 翻鱼种，W / S 翻个体，按住左键拖动鱼体。 |
 | 冲浪 | 停船看向船边长板按 E。W 划水或加速，S 减速，A 下切，D 爬升，空格起跳。P 定格，右键拖动环顾，Q 拍照，R 回船。 |
 | 相机 | Q 举起或收起，滚轮变焦，左键或空格拍照。拍摄时船会停下。 |
 | 相册 | J 查看或收起。A、D 或滚轮翻看，左键或 E 挑选一张亮灯的照片。 |
@@ -57,7 +64,7 @@
 
 ## 存档和照片
 
-自动保存在 `%APPDATA%\Godot\app_userdata\Driftown • First Drift\white_sail\`。下次从最后一次停靠的地方继续。每次钓获都自动保存，同种鱼叠加，旧存档的背包初始为空。外海钓场是临时航点，不改变上次的返航港口。游戏内显示最近 24 张，优先保留已选的灯塔照片和父女合影。之前的 JPG 仍留在本地文件夹。
+自动保存在 `%APPDATA%\Godot\app_userdata\Driftown • First Drift\white_sail\`。下次从最后一次停靠的地方继续。鱼出水并完成提竿后自动保存。背包按鱼种累计，图鉴保留每尾新鱼的长度、重量、地点和时间。旧档保留原有尾数，历史尺寸从下一次实测开始记录。外海钓场是临时航点，不改变上次的返航港口。游戏内显示最近 24 张，优先保留已选的灯塔照片和父女合影。之前的 JPG 仍留在本地文件夹。
 
 ## 工程与素材
 
@@ -66,7 +73,8 @@
 用 Godot 4.8 打开 `project.godot`，按 F5 运行。`ocean.gd` 在运行时装配海面、船和人物。单独打开 `sea.tscn` 时编辑视口是空的。
 
 - `pilot.gd` 负责航线、驾驶、步行边界和沙地高度。`body.gd` 控制四肢、步态、握舵、推油门和拿海图的姿势。
-- `fishing.gd` 负责钓场浮标、随浪浮漂、鱼竿与鱼获。鱼获数量沿用 `diary.gd` 中的 `bag`，存档版本保持 v1。
+- `fishing.gd` 处理抛竿和咬钩，`fish_fight.gd` 计算收放线，`fishing_rig.gd` 驱动钓具、水花与捧鱼动作，`fish_school.gd` 控制鱼群。
+- `fish_book.gd` 管理鱼种、个体和纪录，`fish_guide.gd` 显示图鉴。`开发工具/reef_fish.py` 可独立重建 `assets/reef_fish.glb`，`fish_model.gd` 与 `fish_skin.gdshader` 在游戏中播放动作、绘制花纹。
 - `voyage.gd` 负责互动、语气声和故事。`diary.gd` 负责存档和相册。
 - `surf_break.gd` 根据海上时间和礁线位置计算浪组间隔、浪高、速度和卷曲。`surf_sea.gd` 把沿礁线采样的同一份浪形交给 `water.gdshader` 和 `surf_spindrift.gdshader`。`surf_profile.gdshaderinc` 定义浪壁和浪管的截面。
 - `surf_run.gd` 计算划水、起乘、压板、跳跃与落水恢复。`surf.gd` 负责上下板、跟拍和声音，`surf_rig.gd` 混合身体动作，`surf_effects.gd` 负责板尾水迹和水花。
@@ -88,9 +96,11 @@
 | [Wood Table Worn](https://polyhaven.com/a/wood_table_worn) | Dimitrios Savva、Rico Cilliers |
 | [Rusty Metal 04](https://polyhaven.com/a/rusty_metal_04) | Amal Kumar |
 
-## 本轮回归
+## 回归测试
 
-### 冲浪 2.0 试玩版验证
+钓鱼 2.0 的本轮结果、复现方法和未验收事项见[测试记录](docs/fishing.md#测试记录)。
+
+### 冲浪 2.0 试玩版验证（历史记录）
 
 使用 Godot 4.8 和隔离的测试存档。项目默认入口是 `sea.tscn`。以下结果来自无画面自动测试。
 
@@ -115,7 +125,11 @@
 godot --headless --import
 godot --headless --script 开发工具/pilot_test.gd
 godot --headless --script 开发工具/offshore_test.gd
+godot --headless --script 开发工具/fish_book_test.gd -- sandbox
+godot --headless --script 开发工具/fish_fight_test.gd
+godot --headless --script 开发工具/fish_model_test.gd
 godot --headless --fixed-fps 30 --script 开发工具/fishing_test.gd -- sandbox
+godot --headless --fixed-fps 30 --script 开发工具/story_test.gd -- sandbox
 godot --headless --fixed-fps 30 --script 开发工具/tern_test.gd -- sandbox
 godot --headless --fixed-fps 30 --script 开发工具/beach_test.gd -- sandbox
 godot --headless --script 开发工具/surf_motion_test.gd
@@ -128,7 +142,6 @@ godot --headless -- sandbox checks
 有图形环境时，可用以下命令检查画面和完整摄影流程。请把最后一个参数换成已存在的截图目录的绝对路径。
 
 ```sh
-godot --fixed-fps 30 --script 开发工具/fishing_test.gd -- sandbox /path/to/screenshots
 godot --fixed-fps 30 --script 开发工具/story_test.gd -- sandbox /path/to/screenshots
 godot --fixed-fps 30 --script 开发工具/surf_test.gd -- sandbox /path/to/screenshots
 godot --fixed-fps 30 --script 开发工具/surf_port_test.gd -- sandbox /path/to/screenshots
