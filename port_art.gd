@@ -331,6 +331,7 @@ func setup_studio():
   boardstock.append(g.tex("island/card_"+["canoe","lantern","mana","coast"][i]+".jpg"))
   boardprints.append(mat)
 func pin_prints():
+ g.reflection.invalidate()
  for i in boardprints.size():
   var image=diary.photo(diary.film[i].file) if i<2 and i<diary.film.size() else null
   if image==null:image=boardstock[i]
@@ -480,10 +481,11 @@ func tick(dt):
  vent.rotation.y=g.clock*1.547
  update_tug(dt)
  if not nav.tern:tern.float_at(g)
+ if tern.visible:tern.pennant.set_shader_parameter("clock",g.clock)
  bell_time+=dt
  if bell_time<4.4:bell.rotation.z=.52*sin(bell_time*11.18)*exp(-bell_time*1.76)
  throttle.rotation.x=lerpf(throttle.rotation.x,-.81*clampf(nav.speed/nav.BOOST_SPEED,-.68,1.),1.-exp(-dt*5.3))
- var knots="%.1f"%(absf(nav.speed)*1.9438)
+ var knots="%.1f"%(g.motion.velocity.length()*1.9438)
  if knots_label.text!=knots:knots_label.text=knots
  var mode="AUTO" if nav.cruise else ("STBY" if not nav.steering else ("REV" if nav.speed<-.1 else "MAN"))
  if pilot_label.text!=mode:

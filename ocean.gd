@@ -18,8 +18,10 @@ var env := Environment.new()
 var flame:MeshInstance3D
 var lantern := OmniLight3D.new()
 var mats := {}
-var wave_list:=PackedVector4Array()
-var speeds:=PackedVector2Array()
+var ocean=preload("res://ocean_swell.gd").new()
+var motion=preload("res://boat_motion.gd").new()
+var wake=preload("res://boat_wake.gd").new()
+var boat_camera=preload("res://boat_camera.gd").new()
 var clock:=3.7
 var pitch:=-.141
 var yaw:=0.0
@@ -65,8 +67,6 @@ var body=preload("res://body.gd").new()
 var surf=preload("res://surf.gd").new()
 var quiet=false
 var sandbox=false
-var rise=.0
-var roll=.0
 
 func _ready():
  testing=args.has("checks")
@@ -140,6 +140,8 @@ func _ready():
  lantern.shadow_enabled=false
  raft.add_child(lantern)
  prepare_sea()
+ add_child(wake)
+ wake.setup(self)
  prepare_land()
  set_sun(diary.sunset)
  camera.near=.038
@@ -227,45 +229,13 @@ func surface_material(k:String,al:Color):
 
 func prepare_sea():
  sea_mat.shader=SEA
- var lengths=[36.,23.4,16.9,12.6,9.73,7.63,6.17,4.87,3.8,2.77,2.14,1.67,1.28,1.08,.87]
- var heights=[.101,.079,.049,.048,.042,.034,.029,.026,.023,.017,.013,.012,.008,.006,.005]
- var directions=[47.,-13.,76.,12.,32.,98.,-28.,72.,11.,140.,34.,87.,52.,-17.,14.]
- for i in lengths.size():
-  var k:float=TAU/lengths[i]
-  var a:float=deg_to_rad(directions[i])
-  wave_list.append(Vector4(cos(a),sin(a),k,heights[i]))
-  speeds.append(Vector2(sqrt(9.81*k),fmod(13.45*i*i+1.6*i,TAU)))
- sea_mat.set_shader_parameter("waves",wave_list)
- sea_mat.set_shader_parameter("motion",speeds)
  sea_mat.set_shader_parameter("focus_map",tex("focusing.png"))
  sea_mat.set_shader_parameter("detail",tex("ripples.png"))
  sea_mat.set_shader_parameter("lather",tex("surf.png"))
- # Continuous grid with dense, near-field crests and a curved horizon
- var res:=384
- var vertices:=PackedVector3Array()
- var ids:=PackedInt32Array()
- for row in res+1:
-  for col in res+1:
-   var p=Vector2(col-res/2,row-res/2)
-   var d=p.length()
-   var f=d/(res*.50)
-   var dist=.083*d+25.*pow(f,4.)+73.*pow(f,8.)+5700.*pow(f,27.)
-   var q=p.normalized()*min(6200.,dist)
-   vertices.append(Vector3(q.x,0.,q.y))
-   if row<res and col<res:
-    var j=row*(res+1)+col
-    ids.append_array(PackedInt32Array([j,j+1,j+res+1,j+1,j+res+2,j+res+1]))
- var a=[]
- a.resize(Mesh.ARRAY_MAX)
- a[Mesh.ARRAY_VERTEX]=vertices
- a[Mesh.ARRAY_INDEX]=ids
- var am=ArrayMesh.new()
- am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,a)
  var mesh=MeshInstance3D.new()
- mesh.mesh=am
+ mesh.mesh=preload("res://ocean_grid.gd").build()
  mesh.name="Pacific"
  ocean_mesh=mesh
- sea_mat.set_shader_parameter("pier",PackedVector2Array(nav.BERTH))
  mesh.material_override=sea_mat
  mesh.extra_cull_margin=6.
  mesh.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -312,75 +282,41 @@ func set_lamp(on:bool):
  if mats.has("Lamp"):mats.Lamp.set_shader_parameter("power",1. if on else 0.)
 
 func height(p:Vector2)->float:
- var h:=0.
- for i in 12:
-  var w=wave_list[i]
-  var theta=w.z*(p.x*w.x+p.y*w.y)-speeds[i].x*clock+speeds[i].y
-  h+=w.w*sin(theta)
- return h
+ return ocean.height(p,clock)
 
 func sea_center()->Vector2:
  return surf.sea_center() if surf.active else nav.point
 
-func surface_y(p:Vector2):
- # Invert the horizontal Gerstner warp to keep the floating props on the rendered surface.
- var q=p
- var y=0.
- var lift=surf.sea.swell(p,clock)
- var center=sea_center()
- for j in 2:
-  var offset=Vector2.ZERO
-  var radial=(q-center).length()
-  var detail=smoothstep(6.,35.,radial)*1.61
-  y=0.
-  for i in wave_list.size():
-   var w=wave_list[i]
-   var phase=w.z*(q.x*w.x+q.y*w.y)+detail*sin((-q.x*w.y*.171+q.y*w.x*.183)+.21*clock+i)-speeds[i].x*clock+speeds[i].y
-   var amplitude=w.w*(1.-smoothstep(80.,290.,radial*w.z))
-   y+=amplitude*sin(phase)
-   if not j:offset+=Vector2(w.x,w.y)*(.61*amplitude*cos(phase))
-  if not j:
-   # The folded sheet sheds horizontal chop as the wall gets steeper.
-   q=p-offset*(1.-smoothstep(.05,4.,lift))
-   if lift>0.:lift=surf.sea.swell(q,clock)
- return y*(1.-.64*smoothstep(.05,4.,lift))+lift
+func surface_y(p:Vector2)->float:
+ return ocean.height(p,clock)
 
 func set_window_label():
  get_window().title="漂流小镇   •   MANA"
  DisplayServer.window_set_title(get_window().title)
 
-func place_raft():
- var face=nav.forward()
- var side=Vector2(-face.y,face.x)
- var half_beam=1.09 if nav.tern else 1.88
- var length_sample=2.67 if nav.tern else 2.36
- var left=height(nav.point-side*half_beam)
- var right=height(nav.point+side*half_beam)
- var bow=height(nav.point+face*length_sample)
- var stern=height(nav.point-face*length_sample)
- var anchoring=.088 if nav.moored>=0 else 1.
- var throttle=clampf(absf(nav.speed)/nav.BOOST_SPEED,0.,1.)
- var tilt=clampf(nav.speed*nav.turn*.0045,-.043,.043)
- var chop=anchoring*(1.-.4*throttle)
- var target_y=(left+right+bow+stern)*.25*chop
+func anchored()->bool:
+ return nav.moored>=0 or surf.active or voyage.camera_mode or voyage.fishing.phase!=0 or (not nav.steering and nav.anchored)
 
- bob=Basis.from_euler(Vector3((bow-stern)*.205*chop+.027*throttle,0,(right-left)*.245*chop-tilt))
- var plane=Transform3D(Basis(Vector3.UP,nav.course)*bob,nav.world(nav.point,.414+target_y))
+func place_raft():
+ # Teleports, vessel changes and the initial frame also need a valid pose.
+ motion.step(nav,ocean,clock,0.,anchored())
+ var face=nav.forward()
+ bob=Basis.from_euler(Vector3(motion.pitch,0.,motion.roll))
+ var plane=Transform3D(Basis(Vector3.UP,nav.course)*bob,nav.world(nav.point,.414+motion.heave))
  if nav.tern:
   # Keep the wooden raft at its own berth, including the wheel, radio and lights.
   raft.transform=Transform3D(Basis.IDENTITY,nav.world(nav.BERTH[0],.414))
-  site.tern.sail(self,plane,throttle)
+  site.tern.sail(self,plane)
  else:raft.transform=plane
  voyage.motor.global_position=plane*Vector3(0,.01,2.77)
  sea_mat.set_shader_parameter("pilot_boat",nav.tern)
  var center=sea_center()
  ocean_mesh.position=nav.world(center)
  sea_mat.set_shader_parameter("sea_center",center)
- sea_mat.set_shader_parameter("clock",clock)
  sea_mat.set_shader_parameter("hull",nav.point if raft.visible else Vector2(9999.,9999.))
  sea_mat.set_shader_parameter("bow",face)
- sea_mat.set_shader_parameter("throttle",throttle)
- sea_mat.set_shader_parameter("raft_plane",Vector4(plane.basis.y.x,plane.basis.y.y,plane.basis.y.z,plane.origin.y))
+ sea_mat.set_shader_parameter("hull_inverse",plane.basis.transposed())
+ sea_mat.set_shader_parameter("hull_height",motion.heave if nav.tern else plane.origin.y)
  if lit:
   var variation=sin(clock*7.31)*.049+sin(clock*24.736)*.053+sin(clock*10.812)*.036
   lantern.light_energy=.45*(1.+variation)
@@ -427,12 +363,10 @@ func move_player(dt):
  var base=eye+sway+gangway
  var anchor=raft.global_transform*Vector3(pos.x,base,pos.y)
  if shore>0.:anchor=anchor.lerp(nav.world(nav.point+pos,.414+base),shore)
- if stable:anchor.y=eye+.414+gangway
+ if stable and nav.moored>=0:anchor.y=eye+.414+gangway
  var yaw_basis=Basis(Vector3.UP,nav.course)
- camera.global_position=anchor+yaw_basis*body.eye_offset(self,dt)
- var view=Basis.from_euler(Vector3(pitch,yaw,0.))
  var follow=(0. if stable else (.09 if voyage.camera_mode else (.21 if nav.steering else .32)))*(1.-shore)
- camera.global_basis=yaw_basis*Basis().slerp(bob,follow)*view
+ boat_camera.deck(self,anchor+yaw_basis*body.eye_offset(self,dt),follow,dt)
  var target_fov=voyage.lens if voyage.camera_mode else (32. if zoom else (68. if nav.steering else 65.))
  if not zoom and not voyage.camera_mode:target_fov=lerpf(target_fov,46.5,voyage.talk_focus)
  camera.fov=lerpf(camera.fov,target_fov,1.-exp(-dt*12.))
@@ -441,9 +375,19 @@ func _process(delta):
  if leaving:return
  var dt=minf(delta,.05)
  var flow=dt if not paused_motion and not voyage.frozen() else 0.
- if flow>0.:clock+=flow
- if surf.active:surf.tick_motion(flow)
- else:voyage.drive(flow)
+ if flow>0.:
+  # Both helm thrust and external displacement use the same short step
+  # and collision sweep. Scene, spray and profile uploads run once per draw.
+  var ticks=maxi(1,ceili(flow*60.-.000001))
+  var step:float=flow/ticks
+  for j in ticks:
+   clock+=step
+   if not surf.active:
+    if nav.steering:voyage.drive(step)
+    else:nav.tick(step)
+   motion.step(nav,ocean,clock,step,anchored() or changing_seat)
+   if changing_seat:break
+  if surf.active:surf.tick_motion(flow)
  if not rocks.visible and nav.near_reef():
   rocks.visible=true
   sea_mat.set_shader_parameter("land",true)
@@ -455,6 +399,9 @@ func _process(delta):
  else:
   move_player(dt)
   surf.on_deck()
+ wake.tick(flow)
+ var lens:=camera.global_position
+ sea_mat.set_shader_parameter("chase_lens",Vector4(lens.x,lens.y,lens.z,float(nav.tern and nav.steering)))
  site.tick(flow)
  if not surf.active or pod.age>=0.:pod.tick(flow)
  voyage.tick(dt)

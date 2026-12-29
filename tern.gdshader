@@ -8,6 +8,7 @@ uniform sampler2D oxide : source_color, repeat_enable, filter_linear_mipmap;
 uniform sampler2D fleck : repeat_enable, filter_linear_mipmap;
 uniform vec3 pigment : source_color;
 uniform int finish;
+uniform float clock;
 uniform bool sheer;
 varying vec3 p;
 varying vec3 axis;
@@ -15,7 +16,7 @@ varying vec3 axis;
 void vertex(){
  if(finish==12){
   float t=clamp((.45-VERTEX.z)/.864,0.,1.);
-  float phase=t*9.-TIME*4.1;
+  float phase=t*9.-clock*4.1;
   VERTEX.x+=t*(.087*sin(phase)+.028*sin(phase*2.1));
   VERTEX.y+=t*(.043*cos(phase)-.067);
   NORMAL=normalize(vec3(NORMAL.x,NORMAL.y,NORMAL.z+NORMAL.x*t*(.783*cos(phase)+.529*cos(phase*2.1))));

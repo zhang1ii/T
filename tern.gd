@@ -4,12 +4,12 @@ const MODEL=preload("res://assets/tern.glb")
 const SLIP=preload("res://pilot.gd").TERN_SLIP
 const STERN=Vector3(1.036,1.04,-2.38)
 var hull=MODEL.instantiate()
+var pennant:ShaderMaterial
 var spot=SpotLight3D.new()
 var cable=MeshInstance3D.new()
 var lens=StandardMaterial3D.new()
 var berth:Vector2
 var wide_view=false
-var chase_distance=8.9
 var helm=Node3D.new()
 var lever=Node3D.new()
 var gauges=[]
@@ -138,24 +138,24 @@ func dress_hull(game):
    paint.set_shader_parameter("sheer",sheer)
    finishes[key]=paint
   part.material_override=finishes[key]
+  if part.name=="Pennant":pennant=finishes[key]
 
 # Navigation looks down -Z. The Sculta model faces +Z.
-func sail(g,plane:Transform3D,power:float):
+func sail(g,plane:Transform3D):
  visible=true
  cable.visible=false
  frame=plane
  frame.origin.y-=.414
- frame.basis=frame.basis*Basis(Vector3.RIGHT,.034*power)
  position=frame.origin
  hull.transform=Transform3D(frame.basis*Basis(Vector3.UP,PI),Vector3.ZERO)
  helm.rotation.z=g.nav.turn*.68
- update_instruments(g.nav.speed,g.nav.course)
+ update_instruments(g.nav.speed,g.nav.course,g.motion.velocity.length())
 
-func update_instruments(speed,course):
+func update_instruments(speed,course,actual:=0.):
  var power=clampf(speed/(preload("res://pilot.gd").TERN_BOOST if speed>=0. else 3.65),-1.,1.)
  lever.rotation.x=power*.72
  var values=[
-  "KT\n%.1f"%(speed*1.94384),
+  "KT\n%.1f"%(actual*1.94384),
   "HDG\n%03d"%posmod(roundi(-rad_to_deg(course)),360),
   "PWR\n%d%%"%roundi(absf(power)*100)
  ]
@@ -167,17 +167,12 @@ func on_deck(p:Vector2):
  return p.y>=1.02 and p.y<=1.81 and absf(p.x)<.75 and (p.x<.22 or p.y>1.77)
 
 func view(g,dt):
- var cam=g.camera
- var heading=Basis(Vector3.UP,g.nav.course)
+ var fov=75.
  if g.nav.steering:
-  chase_distance=lerpf(chase_distance,13.6 if wide_view else 8.9,1.-exp(-dt*7.))
-  var orbit=heading*Basis.from_euler(Vector3(clampf(g.pitch,-1.08,-.12),g.yaw,0))
-  var focus=frame.origin+Vector3.UP*1.35
-  cam.global_position=focus+orbit.z*chase_distance
-  cam.look_at(focus-orbit.z*1.5+Vector3.UP*1.04)
+  fov=g.boat_camera.chase(g,frame.origin,wide_view,dt)
  else:
-  var look=Basis.from_euler(Vector3(g.pitch,g.yaw,0))
-  cam.global_position=frame*Vector3(g.pos.x,1.945 if not g.low else 1.61,g.pos.y)
-  cam.global_basis=(heading if g.stable else frame.basis)*look
- var fov=g.voyage.lens if g.voyage.camera_mode else (32. if g.zoom else (61. if g.nav.steering else 75.))
- cam.fov=lerpf(cam.fov,fov,1.-exp(-dt*12.))
+  var eye=frame*Vector3(g.pos.x,1.945 if not g.low else 1.61,g.pos.y)
+  g.boat_camera.deck(g,eye,.09 if g.voyage.camera_mode else .29,dt)
+ if g.voyage.camera_mode:fov=g.voyage.lens
+ elif g.zoom:fov=32.
+ g.camera.fov=lerpf(g.camera.fov,fov,1.-exp(-dt*12.))

@@ -2,6 +2,9 @@ extends Node3D
 # The columns of each breaker are sampled once and shared by the water and
 # spray shaders. The same function supports the board while it is inside a tube.
 const Break=preload("res://surf_break.gd")
+const INNER_RADIUS=64.
+const NEAR_PITCH=.48
+const WIND_SAMPLES=65
 var spots=[]
 var sheets=[]
 var columns:Image
@@ -10,26 +13,66 @@ var spray=ShaderMaterial.new()
 var mist=[]
 var game
 var lod=[]
+var materials=[]
+var assigned=[]
+var closest=[]
+var spray_batches:=[]
+var spot_revision:=-1
+var wind_revision:=-1
+var wind_strip:Image
+var wind_map:ImageTexture
+var morphs:=PackedVector3Array()
+var spans:=PackedVector4Array()
+var last_light:=-1
+var last_draw:=PackedFloat64Array()
 var previous_time=-1.
 var previous_center=Vector2.INF
+var reef_epoch:=-INF
+
+func _init():
+ var size:=Break.NAMES.size()
+ assigned.resize(size)
+ closest.resize(size)
+ morphs.resize(size)
+ spans.resize(size)
+ last_draw.resize(size)
+ last_draw.fill(-INF)
+
+# The inverse of the shader's sinh map. Use only positive arguments.
+static func arc(s:float)->float:
+ var u:=s/INNER_RADIUS
+ return log(u+sqrt(1.+u*u))
+
+static func near_rows(length:float)->int:
+ return ceili(2.*INNER_RADIUS*arc(length*.5)/NEAR_PITCH)
+
+static func span(p:float,length:float,distance:float)->Vector4:
+ var weight:=1.-smoothstep(56.,148.,distance)
+ if weight<=0.:return Vector4.ZERO
+ var focus:=clampf(p,0.,length)
+ return Vector4(focus,-arc(focus),arc(length-focus),weight)
 
 func setup(g):
  game=g
  columns=Image.create(Break.SAMPLES,Break.NAMES.size(),false,Image.FORMAT_RGBAF)
  profile=ImageTexture.create_from_image(columns)
  g.sea_mat.set_shader_parameter("wave_profile",profile)
+ g.sea_mat.set_shader_parameter("reef_radius",INNER_RADIUS)
  spray.shader=preload("res://surf_spindrift.gdshader")
  spray.set_shader_parameter("wave_profile",profile)
  spray.set_shader_parameter("lather",g.tex("surf.png"))
+ spots=g.ocean.spots
+ materials=[g.sea_mat,spray]
+ # Pool two sheets with one independent profile row per visible reef.
+ # Nearby copies of a template share LOD meshes and spray geometry.
  for i in Break.NAMES.size():
-  var reef=Break.new(i)
-  spots.append(reef)
+  var reef=spots[i]
   var sheet=MeshInstance3D.new()
   sheet.name="PointBreak%d"%i
   sheet.transform=Transform3D(reef.axes,g.nav.world(reef.at(reef.length*.5,0.)))
   sheet.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
   sheet.material_override=g.sea_mat
-  sheet.custom_aabb=AABB(Vector3(-23.,-2.,-reef.length*.5),Vector3(62.,26.,reef.length))
+  sheet.custom_aabb=AABB(Vector3(-23.,-5.,-reef.length*.5),Vector3(62.,32.,reef.length))
   add_child(sheet)
   sheet.set_instance_shader_parameter("break_index",i)
   sheet.set_instance_shader_parameter("reef_length",reef.length)
@@ -40,7 +83,9 @@ func setup(g):
    var plane=PlaneMesh.new()
    plane.size=Vector2(2.,reef.length)
    plane.subdivide_width=int(detail.x)
-   plane.subdivide_depth=ceili(reef.length/detail.y)-1
+   var rows:=ceili(reef.length/detail.y)
+   if levels.is_empty():rows=near_rows(reef.length)
+   plane.subdivide_depth=rows-1
    levels.append(plane)
   lod.append(levels)
  update(g.nav.point)
@@ -59,6 +104,7 @@ func add_spray(sheet,reef):
  var foam=MultiMeshInstance3D.new()
  foam.name="Spindrift"
  foam.multimesh=batch
+ spray_batches.append(batch)
  foam.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
  foam.custom_aabb=sheet.custom_aabb
  foam.material_override=spray
@@ -68,59 +114,187 @@ func add_spray(sheet,reef):
  mist.append(foam)
 
 func nearby(p:Vector2):
- for spot in spots:
-  if spot.near(p):return spot
- return null
+ return game.ocean.nearby(p)
 
-func swell(p:Vector2,t:float)->float:
- for spot in spots:
-  var h=spot.swell(p,t,smoothstep(3.3,8.6,p.distance_to(game.nav.point)))
-  if h>0.:return h
- return 0.
+func bind_neighbourhood(center:Vector2):
+ # The nearest two lines can share a shape. A lone line always uses its
+ # template slot, including after streaming in and out of distant cells.
+ var first:Break
+ var second:Break
+ var near:=690.
+ var far:=690.
+ for spot:Break in game.ocean.visible_spots(center):
+  var local:=spot.local(center)
+  var distance:=Vector2(local.x-clampf(local.x,0.,spot.length),local.y).length()
+  if distance<near:
+   second=first
+   far=near
+   first=spot
+   near=distance
+  elif distance<far:
+   second=spot
+   far=distance
+ closest.fill(null)
+ if first:
+  var slot:=first.index
+  # Keep row identities stable across a same-shape bisector.
+  if second and first==assigned[1-slot] and second==assigned[slot]:slot=1-slot
+  closest[slot]=first
+  closest[1-slot]=second
+ if closest==assigned and previous_center.is_finite() and reef_epoch==game.ocean.spectrum_epoch:
+  if spot_revision==game.ocean.spot_revision:return
+ spot_revision=game.ocean.spot_revision
+ wind_revision=-1
+ reef_epoch=game.ocean.spectrum_epoch
+ var old=assigned
+ assigned=closest
+ closest=old
+ closest.fill(null) # Release unloaded reefs even if the observer stays still.
+ var axes:=PackedVector4Array([Vector4.ZERO,Vector4.ZERO])
+ var data:=PackedVector4Array([Vector4.ZERO,Vector4.ZERO])
+ var phase:=Vector4.ZERO
+ var count:=0
+ for i in assigned.size():
+  var spot:Break=assigned[i]
+  last_draw[i]=-INF
+  if not spot:
+   sheets[i].visible=false
+   continue
+  sheets[i].transform=Transform3D(spot.axes,game.nav.world(spot.at(spot.length*.5,0.)))
+  axes[count]=Vector4(spot.origin.x,spot.origin.y,spot.line.x,spot.line.y)
+  data[count]=Vector4(spot.length,spot.height,spot.speed,spot.period)
+  # Advance both the main wave and its slower envelope before the
+  # absolute time is converted to a shader float.
+  var turns:=reef_epoch/spot.period
+  phase[count]=turns-floorf(turns)
+  phase[count+2]=fposmod(floorf(turns)*TAU*.258+spot.index*2.37,TAU)
+  count+=1
+ for mat:ShaderMaterial in materials:
+  mat.set_shader_parameter("set_count",count)
+  mat.set_shader_parameter("reef_axis",axes)
+  mat.set_shader_parameter("reef_data",data)
+  mat.set_shader_parameter("reef_phase",phase)
+
+# Sample extra wind on the two reef lines only when a field changes
+# or the pool binds a new line. Normal sailing needs no wind texture.
+func update_wind():
+ var weather=game.ocean.weather
+ if wind_revision==weather.revision:return
+ wind_revision=weather.revision
+ if weather.fields.is_empty():
+  if wind_map:spray.set_shader_parameter("gusting",false)
+  return
+ if not wind_strip:
+  wind_strip=Image.create(WIND_SAMPLES,assigned.size(),false,Image.FORMAT_RGF)
+ var active:=false
+ for i in assigned.size():
+  var spot:Break=assigned[i]
+  if not spot:continue
+  for j in WIND_SAMPLES:
+   var p:=spot.at(spot.length*j/(WIND_SAMPLES-1.),0.)
+   var wind:Vector2=weather.wind_at(p)
+   wind_strip.set_pixel(j,i,Color(wind.x,wind.y,0.))
+   active=active or wind!=Vector2.ZERO
+ spray.set_shader_parameter("gusting",active)
+ if not active:return
+ if not wind_map:
+  wind_map=ImageTexture.create_from_image(wind_strip)
+  spray.set_shader_parameter("gust_map",wind_map)
+ else:wind_map.update(wind_strip)
 
 func update(center:Vector2):
+ var t:float=game.clock
+ if last_light!=int(game.evening):
+  last_light=int(game.evening)
+  spray.set_shader_parameter("dusk",float(game.evening))
+  spray.set_shader_parameter("sun",game.sea_mat.get_shader_parameter("sun"))
+ var changed:=spot_revision!=int(game.ocean.spot_revision)
+ if not changed and t==previous_time and center==previous_center:
+  if wind_revision!=game.ocean.weather.revision:update_wind()
+  return
  var refresh=false
- var t=game.clock
- spray.set_shader_parameter("clock",t)
- spray.set_shader_parameter("dusk",float(game.evening))
- spray.set_shader_parameter("hull",game.nav.point)
- for spot in spots:
-  var i=spot.index
-  var p=spot.local(center)
-  var distance=Vector2(p.x-clampf(p.x,0.,spot.length),p.y).length()
+ game.ocean.bind_spectrum(materials,center,t,not previous_center.is_finite())
+ for mat:ShaderMaterial in materials:
+  mat.set_shader_parameter("wave_time",t-game.ocean.spectrum_epoch)
+ game.sea_mat.set_shader_parameter("clock",t)
+ if changed or center!=previous_center or reef_epoch!=game.ocean.spectrum_epoch:bind_neighbourhood(center)
+ if wind_revision!=game.ocean.weather.revision:update_wind()
+ for i in assigned.size():
+  var spot:Break=assigned[i]
+  if not spot:continue
+  var p:=spot.local(center)
+  var distance:=Vector2(p.x-clampf(p.x,0.,spot.length),p.y).length()
   var sheet=sheets[i]
-  if distance>690.:
-   sheet.visible=false
-   continue
+  if mist[i].multimesh!=spray_batches[spot.index]:
+   mist[i].multimesh=spray_batches[spot.index]
+   sheet.custom_aabb=AABB(Vector3(-23.,-5.,-spot.length*.5),Vector3(62.,32.,spot.length))
+   mist[i].custom_aabb=sheet.custom_aabb
+   sheet.set_instance_shader_parameter("reef_length",spot.length)
+   mist[i].set_instance_shader_parameter("reef_length",spot.length)
   mist[i].visible=distance<202.
   var level=0 if distance<56. else (1 if distance<160. else 2)
-  if sheet.mesh!=lod[i][level]:sheet.mesh=lod[i][level]
-  if sheet.visible and t==previous_time and center==previous_center:continue
+  if sheet.mesh!=lod[spot.index][level]:sheet.mesh=lod[spot.index][level]
+  # Move each fine vertex onto its nearest coarser knot before changing
+  # mesh. Both planes cover the same rectangle with the same diagonals.
+  var morph:=Vector3.ZERO
+  if (level==0 and distance>42.) or (level==1 and distance>126.):
+   var coarse:PlaneMesh=lod[spot.index][level+1]
+   var blend:=smoothstep(42.,56.,distance) if level==0 else smoothstep(126.,160.,distance)
+   morph=Vector3(coarse.subdivide_width+1,coarse.subdivide_depth+1,blend)
+  if morph!=morphs[i]:
+   morphs[i]=morph
+   sheet.set_instance_shader_parameter("reef_morph",morph)
+  var layout:=span(p.x,spot.length,distance)
+  if layout!=spans[i]:
+   spans[i]=layout
+   sheet.set_instance_shader_parameter("reef_span",layout)
   sheet.visible=true
+  if distance>200. and absf(t-last_draw[i])<.066 and center.distance_squared_to(previous_center)<4.:continue
   refresh=true
-  write_row(spot,p,t)
+  last_draw[i]=t
+  write_row(spot,p,t,i)
  if refresh:profile.update(columns)
  previous_time=t
  previous_center=center
 
-func write_row(spot:Break,p:Vector2,t:float):
- # Sample every column near the board. On distant lengths of the reef,
- # interpolate between aligned columns instead of solving each crest.
- var hull:=spot.local(game.nav.point)
+func write_row(spot:Break,p:Vector2,t:float,row:=-1):
+ if row<0:row=spot.index
+ # Transition each odd column into its coarser neighbours before skipping
+ # it. Delay that one write until its right neighbour is available, so the
+ # blend never costs another evaluation of the moving crest.
  var step:=spot.length/(Break.SAMPLES-1.)
  var previous:=Color()
  var last:=0
+ var pending:=-1
+ var weight:=0.
+ var exact:=Color()
  for j in Break.SAMPLES:
   var s:=j*step
   var distance:=Vector2(s-p.x,p.y).length()
   var stride:=1 if distance<29. else (2 if distance<68. else (4 if distance<156. else 8))
   if j%stride:continue
-  var w:=spot.sample(s,t,hull)
+  var w:=spot.sample(s,t)
   var far:=smoothstep(102.,263.,distance)
   var fade:=1.-smoothstep(475.,690.,distance)
   var column:=Color(w.x,w.y*fade*(1.-.73*far),w.z*(1.-far),w.w*(1.-far))
+  if pending>=0:
+   var blended:=exact.lerp(previous.lerp(column,.5),weight)
+   for k in range(last+1,pending):
+    columns.set_pixel(k,row,previous.lerp(blended,float(k-last)/(pending-last)))
+   columns.set_pixel(pending,row,blended)
+   previous=blended
+   last=pending
+   pending=-1
+  if stride<8 and j%(2*stride)!=0:
+   if stride==1:weight=smoothstep(23.,29.,distance)
+   elif stride==2:weight=smoothstep(56.,68.,distance)
+   else:weight=smoothstep(132.,156.,distance)
+   if weight>0.:
+    pending=j
+    exact=column
+    continue
   for k in range(last+1,j):
-   columns.set_pixel(k,spot.index,previous.lerp(column,float(k-last)/(j-last)))
-  columns.set_pixel(j,spot.index,column)
+   columns.set_pixel(k,row,previous.lerp(column,float(k-last)/(j-last)))
+  columns.set_pixel(j,row,column)
   previous=column
   last=j

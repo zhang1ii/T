@@ -7,6 +7,8 @@ var rng=RandomNumberGenerator.new()
 var data=PackedVector4Array()
 var home=Vector2.ZERO
 var center=Vector2.ZERO
+var drift=Vector2.ZERO
+var water=preload("res://ocean_swell.gd").State.new()
 var along=Vector2.RIGHT
 var across=Vector2.UP
 var strength=.0
@@ -37,6 +39,7 @@ func pass_by(g):
   along=dir.orthogonal()*(1. if rng.randf()>.5 else -1.)
   across=dir
   home=candidate
+  drift=Vector2.ZERO
   center=home
   age=.0
   life=rng.randf_range(19.,27.)
@@ -62,7 +65,11 @@ func tick(g,dt):
   return
  strength=smoothstep(.0,1.4,age)*(1.-smoothstep(life-2.,life,age))
  var t=.43*age
- center=home+along*(3.03*sin(t))+across*(1.47*cos(t))
+ # Advect one centre for the whole school. The shader projects all seven
+ # shadows on the same surface; the bite bonus follows that moving centre.
+ g.ocean.sample(center,g.clock,water)
+ drift=(drift+water.current*dt).limit_length(4.)
+ center=home+drift+along*(3.03*sin(t))+across*(1.47*cos(t))
  var heading=(along*(3.03*cos(t))-across*(1.47*sin(t))).normalized()
  for j in MEMBERS:
   var a=j*2.39996

@@ -18,6 +18,7 @@ var v
 var rig=preload("res://fishing_rig.gd").new()
 var rng=RandomNumberGenerator.new()
 var buoys=[]
+var buoy_water=preload("res://ocean_swell.gd").State.new()
 var phase=IDLE
 var age=.0
 var previous_view=Vector2.ZERO
@@ -352,8 +353,9 @@ func tick(dt):
   var buoy=buoys[i]
   buoy.visible=p.distance_to(v.nav.point)<1100.
   if buoy.visible:
-   buoy.position=water(p)+Vector3.UP*.16
-   buoy.rotation.z=.074*sin(g.clock*1.6+i)
+   g.ocean.sample(p,g.clock,buoy_water)
+   buoy.position=v.nav.world(p,buoy_water.height+.16)
+   buoy.basis=Basis(Quaternion(Vector3.UP,Vector3.UP.lerp(buoy_water.normal,.64).normalized()))
  if phase==IDLE:return
  age+=dt
  message_time-=dt

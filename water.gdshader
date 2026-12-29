@@ -10,25 +10,29 @@ uniform bool show_port=false;
 uniform vec2 hull;
 uniform bool pilot_boat=false;
 uniform vec2 sea_center;
+uniform float reef_radius;
+instance uniform vec4 reef_span=vec4(0.);
+instance uniform vec3 reef_morph=vec3(0.); // coarser cell counts and approach weight
 uniform bool surfing=false;
 uniform vec2 surf_state; // height above the water, rail wake strength
 uniform vec2 board_bow;
 uniform vec4 board_trail[14];
 #include "res://surf_wave.gdshaderinc"
 uniform vec2 bow=vec2(0.,-1.);
-uniform float throttle;
 uniform vec2 launch;
 uniform vec2 launch_bow=vec2(0.,-1.);
 uniform float launch_power;
-uniform vec2 pier[3];
 uniform sampler2D tidebed : repeat_disable,filter_linear;
 uniform int washes=0;
 uniform vec4 rings[8];
 uniform vec3 pod[3];
-uniform vec4 raft_plane=vec4(0.,1.,0.,.414);
+uniform mat3 hull_inverse;
+uniform float hull_height;
+uniform vec4 chase_lens;
 uniform float clock=0.0;
-uniform vec4 waves[15];
-uniform vec2 motion[15];
+#include "res://ocean_swell.gdshaderinc"
+#include "res://boat_wake.gdshaderinc"
+varying vec3 water_zone;
 varying vec3 world_p;
 varying vec3 swell;
 varying float peaks;
@@ -56,14 +60,25 @@ void vertex(){
  if(break_index>=0){
   float s=reef_length*.5-VERTEX.z;
   float k=(VERTEX.x+1.)*4.;
+  if(reef_morph.z>0.){
+   vec2 point=vec2(k/8.,s/reef_length);
+   vec2 target=floor(point*reef_morph.xy+.5)/reef_morph.xy;
+   point=mix(point,target,reef_morph.z);
+   k=point.x*8.;
+   s=point.y*reef_length;
+  }
+  // Distribute samples in inverse hyperbolic distance from the player.
+  // Both ends stay pinned. The fine mesh has at least 2 rows/m at the eye.
+  if(reef_span.w>0.){
+   float u=mix(reef_span.y,reef_span.z,clamp(s/reef_length,0.,1.));
+   s=mix(s,clamp(reef_span.x+reef_radius*sinh(u),0.,reef_length),reef_span.w);
+  }
+  VERTEX.z=reef_length*.5-s;
   vec4 w=sea_column(s);
   vec2 p=barrel_section(k,w);
   vec2 tangent=barrel_section(k+.009,w)-barrel_section(k-.009,w);
   vec2 delta=(barrel_section(k,sea_column(s+.5))-barrel_section(k,sea_column(s-.5)));
-  vec2 wp=MODEL_MATRIX[3].xz+side*p.x-line*VERTEX.z;
-  float boat=smoothstep(3.3,8.6,distance(hull,wp));
-  p.y=(p.y+.065)*boat-.065;
-  float cap=(1.-smoothstep(.0,1.28,abs(k-4.125)))*smoothstep(.2,5.,w.y)*boat;
+  float cap=(1.-smoothstep(.0,1.28,abs(k-4.125)))*smoothstep(.2,5.,w.y);
   vec4 spray=textureLod(lather,vec2(s*.23-clock*.29,k*.39-clock*.64),.0);
   p+=cap*vec2(.54,.81)*(spray.rg-.5);
   q=MODEL_MATRIX[3].xz+side*p.x-line*VERTEX.z-sea_center;
@@ -75,42 +90,24 @@ void vertex(){
   plunge=vec2(w.w,p.y);
  }
  float range=length(q);
- vec3 shift=vec3(0.0);
- vec2 slope=vec2(0.);
- float crest=0.;
- for(int i=0;i<15;i++){
-  vec4 w=waves[i];
-  vec2 heading=w.xy;
-  float k=w.z;
-  float a=w.w*(1.-smoothstep(80.,290.,range*k));
-  float theta=k*dot(q+sea_center,heading)+smoothstep(6.,35.,range)*1.61*sin(dot(q+sea_center,heading.yx*vec2(-.171,.183))+.21*clock+float(i))-motion[i].x*clock+motion[i].y;
-  float h=a*sin(theta);
-  float c=a*cos(theta);
-  shift.xz+=.61*c*heading;
-  shift.y+=h;
-  slope+=k*c*heading;
-  crest+=h*k;
- }
+ vec2 slope;
+ float crest;
+ vec3 zone;
+ float base_y=sea_field(q+sea_center,range,slope,crest,zone);
+ water_zone=zone;
+ // Keep the same wave and derivative calculations live in Metal's depth
+ // and colour passes. Otherwise a different contraction can leave black
+ // holes where a vertex misses its own depth. This is sub-micrometre.
+ VERTEX.y+=base_y+1e-7*(slope.x+slope.y+crest);
+ world_p=vec3(q.x+sea_center.x,VERTEX.y,q.y+sea_center.y);
  if(break_index>=0){
-  // Retain the background chop through the join. Attenuate it at the rim.
-  float blend=smoothstep(.05,4.,plunge.y);
-  VERTEX.x+=dot(shift.xz,side)*(1.-blend);
-  VERTEX.z-=dot(shift.xz,line)*(1.-blend);
-  VERTEX.y+=shift.y*(1.-.64*blend);
-  world_p=(MODEL_MATRIX*vec4(VERTEX,1.)).xyz;
-  swell=face_normal-vec3(slope.x,.55*crest,slope.y)*(1.-.84*blend);
+  swell=face_normal-vec3(slope.x,0.,slope.y)*face_normal.y;
  }else{
-  VERTEX+=shift;
-  vec2 under=VERTEX.xz+sea_center-hull;
-  if(length(under)<4.){
-   float limit=raft_plane.w-dot(raft_plane.xz,under)/raft_plane.y-.13;
-   VERTEX.y=mix(min(VERTEX.y,limit),VERTEX.y,smoothstep(2.4,3.8,length(under)));
-  }
-  world_p=VERTEX+vec3(sea_center.x,0.,sea_center.y);
-  swell=vec3(-slope.x,1.-.55*crest,-slope.y);
+  swell=vec3(-slope.x,1.,-slope.y);
  }
  VERTEX.y-=range*range*0.000000079;
  world_p.y=VERTEX.y;
+ wake_trace=stern_trace(world_p.xz);
  peaks=crest;
 }
 float pow5f(float x){return x*x*x*x*x;}
@@ -134,6 +131,47 @@ float wake_fan(vec2 p,float speed){
 }
 void fragment(){
  vec2 xz=world_p.xz;
+ vec3 origin=vec3(hull.x,hull_height,hull.y);
+ vec3 rel=world_p-origin;
+ float edge=20.;
+ float wet_side=0.;
+ vec2 local=along(xz-hull,bow);
+ if(dot(rel,rel)<100.){
+  // Mask only water inside the tilted hull. The sampled height, the lip
+  // overhead and the entire water surface outside the gunwale are intact.
+  vec3 deck=hull_inverse*rel;
+  float rail;
+  if(pilot_boat){
+   float width=min(1.166-.024*abs(deck.z-.18),min(3.32+deck.z,.58*(deck.z+2.65)+.57));
+   width=min(width,1.06+.33*(deck.z+1.55));
+   if(abs(deck.x)<width && deck.z<2.65 && deck.y>.674 && deck.y<2.72)discard;
+   rail=max(abs(deck.x)-width,deck.z-2.65);
+  }else{
+   if(abs(deck.x)<2.018 && abs(deck.z)<2.564 && deck.y>-.056 && deck.y<2.24)discard;
+   rail=boundary(deck.xz,vec2(2.013,2.52));
+  }
+  // A vertical projection leaves a rectangular foam stamp on steep
+  // faces, even metres below an airborne boat. Measure the distance to
+  // the actual waterline in the pitched and banked hull frame.
+  float gap=abs(deck.y+(pilot_boat?.0:.414));
+  edge=length(vec2(max(.0,abs(rail)-.06),max(.0,gap-.14)));
+  wet_side=1.-smoothstep(.16,.94,gap);
+  local=deck.xz;
+ }
+ if(break_index>=0 && chase_lens.w>.5 && distance(CAMERA_POSITION_WORLD,chase_lens.xyz)<.03){
+  // A concave lip can cross the sightline even when both camera and
+  // wheelhouse clear the lower surface. Transmit light only along that
+  // narrow segment. An exterior observer sees an unmodified breaker.
+  vec3 arm=origin+vec3(0.,1.5,0.)-chase_lens.xyz;
+  vec3 ray=world_p-chase_lens.xyz;
+  float u=dot(ray,arm)/max(1.,dot(arm,arm));
+  if(u>.0 && u<1.){
+   float gap=length(ray-u*arm)/max(.15,u);
+   float pass=(1.-smoothstep(2.6,5.4,gap))*(1.-smoothstep(.88,1.,u));
+   float grain=fract(52.982*fract(dot(floor(FRAGCOORD.xy),vec2(.06711056,.00583715))+.2137*floor(clock*60.)));
+   if(grain<pass*.92)discard;
+  }
+ }
  vec3 v=normalize(CAMERA_POSITION_WORLD-world_p);
  float r=distance(CAMERA_POSITION_WORLD,world_p);
  float t=clock;
@@ -142,10 +180,9 @@ void fragment(){
  vec2 b=wavelet(p/4.7,t,vec2(.107,-.048));
  vec2 c=wavelet(xz/1.49,t,vec2(-.112,.165));
  vec2 d=wavelet(xz/32.,t,vec2(.043,.027));
- vec2 local=along(xz-hull,bow);
  vec2 footprint=pilot_boat?vec2(1.11,2.69):vec2(2.013,2.52);
- float edge=boundary(local,footprint);
- float wake=wake_fan(pilot_boat?local*vec2(1.59,1.):local,throttle);
+ float trail=boat_froth(local,a+b,d,wet_side);
+ float wake=trail;
  float board_shadow=0.;
  if(surfing && r<20. && breaker.y<2.2){
   vec2 board=along(xz-board_trail[0].xy+sun.xz*.19,board_bow);
@@ -273,20 +310,27 @@ void fragment(){
  fres*=.75;
  fres=max(fres,dock_glint*(.324-.267*nv));
  
- vec2 bed=xz-v.xz*(2.45+world_p.y)/(v.y+.34)+micro*1.63;
+ // The shoal floor disappears gradually as the shelf drops away.
+ float offshore=clamp(water_zone.x,0.,1.);
+ vec2 bed=xz-v.xz*(2.45+world_p.y)/max(.14,v.y+.34)+micro*1.63;
  vec4 reef=texture(lather,bed*.021);
  float shallow=(.85*reef.b+.41*texture(lather,bed*.062).r+.13*reef.g);
- shallow=smoothstep(.15,1.28,shallow)*exp(-r*.027);
- vec3 deep=vec3(.002,.043,.090);
+ shallow=smoothstep(.15,1.28,shallow)*exp(-r*.027-1.86*offshore);
+ vec3 deep=mix(vec3(.002,.043,.090),vec3(.001,.054,.155),offshore);
+ deep=mix(deep,vec3(.003,.131,.176),water_zone.z*.54);
  vec3 teal=vec3(.008,.34,.28);
  vec3 water=mix(deep,teal,shallow);
- water*=.45+.68*facing+world_p.y*.26+peaks*.58;
+ float scatter=clamp(world_p.y*.24+peaks*.64,-.32,.58);
+ water*=.45+.68*facing+scatter;
+ // Shadow in the trough under a rolling lip, with a brighter forward face.
+ water*=1.-.29*water_zone.y;
  vec2 ray=bed*.186+micro*.173;
  float caustic=texture(focus_map,ray+.024*t).r*texture(focus_map,ray.yx*vec2(-.931,.931)+.022*t).r;
  water+=vec3(.149,.574,.399)*(caustic-.024)*shallow*shallow*2.7*(1.-dusk*.82);
  float forward=pow(max(0.,dot(v,-sun)),4.);
  float trans=clamp((.41+world_p.y)*.39+peaks*.94,0.,1.);
- water+=vec3(.004,.12,.099)*trans*(.21+1.93*forward);
+ water+=mix(vec3(.004,.12,.099),vec3(.003,.124,.155),offshore)*trans*(.21+1.93*forward);
+ water+=vec3(.001,.109,.079)*smoothstep(.08,.28,peaks)*(.21+forward);
  water*=mix(vec3(1.),vec3(.46,.395,.435),dusk);
  float shadow=smoothstep(.0,.6,boundary(along(xz-hull+sun.xz*.58,bow),footprint));
  water*=mix(.63,1.,smoothstep(-.07,.59,edge));
@@ -310,14 +354,28 @@ void fragment(){
  float broken=f1.r*.51+f2.g*.29+f1.g*.225+f2.a*.13;
  float contact=exp(-max(0.,edge)*3.4)*(.95+.22*sin(6.5*edge-2.5*t+f1.r*5.));
  contact+=exp(-abs(edge-.22-f1.g*.17)*7.4)*smoothstep(.42,.91,f1.b)*.58;
- contact+=.914*wake;
- float whitecaps=smoothstep(.245,.62,peaks)*.61;
+ contact+=.914*(wake-trail);
+ float whitecaps=smoothstep(.238,.51,peaks)*.62;
+ float spent=water_zone.y*(1.-smoothstep(.02,.76,plunge.y));
+ float lace_noise=smoothstep(.31,.76,f1.b*.63+f2.r*.46+gust.g*.18-.1);
+ contact+=spent*(.18+.94*lace_noise)*(.39+.84*gust.r);
+ if(offshore>.0){
+  float windrows=smoothstep(.13,.34,peaks)*smoothstep(.36,.76,broken);
+  whitecaps+=offshore*.27*windrows;
+ }
  if(break_index>=0){
   col=barrel_color(col,env,glint,n,v,t,breaker,plunge,facing);
  }
  col*=1.-board_shadow*.5;
  float foam=smoothstep(.957,1.087,broken+contact*.539+whitecaps);
  foam+= .085*smoothstep(.835,.976,broken+.43*contact+whitecaps);
+ // Smoothly expose low-power wake history, including turns and run-down.
+ if(trail>.001){
+  float vent=smoothstep(.0,.48,trail);
+  float bubbles=smoothstep(.54,.82,broken+.21*(gust.r-.5)+.17*(d.x+d.y)+.18*min(trail,1.));
+  foam=max(foam,vent*(.075+.91*bubbles));
+  col+=vec3(.007,.12,.105)*vent*(1.-.67*dusk);
+ }
  col=mix(col,mix(vec3(.7,.82,.83),vec3(.44,.368,.31),dusk)*(.51+.44*facing),clamp(foam*(.32+.68*shadow),0.,.94));
  if(land){
    float shore=length((xz-vec2(141.0,-209.0))*vec2(.92,1.16));

@@ -3,6 +3,7 @@ extends Node3D
 const LIB=preload("res://assets/island/library.glb")
 const PLAN=preload("res://assets/island/planting.gd")
 const FOLIAGE=preload("res://foliage.gdshader")
+const SOLID=preload("res://foliage_solid.gdshader")
 const TERRAIN=preload("res://island_surface.gdshader")
 const NAME=["Arum","Calathea","Fern","Shrub","Bloom","TreeLeaf"]
 var cache={}
@@ -19,10 +20,11 @@ func pbr(mat,slot,tag=""):
 func library_material(key):
  if cache.has(key):return cache[key]
  var m=ShaderMaterial.new()
- m.shader=FOLIAGE
  var blade=key in ["Frond","LeafGold","SandGrass"]
  var living=key in NAME or blade
  var alpha=key in NAME or key=="Tray"
+ # Give opaque palms and rocks a discard-free depth pass.
+ m.shader=FOLIAGE if alpha else SOLID
  var mode=0
  if key in ["Scarp","Crag"]:mode=3
  elif key=="Stone":mode=4
@@ -35,7 +37,6 @@ func library_material(key):
  if alpha:m.set_shader_parameter("cutout",texture_of(key,"cut"))
  m.set_shader_parameter("kind",mode)
  m.set_shader_parameter("leaves",living)
- m.set_shader_parameter("opacity",alpha)
  m.set_shader_parameter("cells",g.tex("surf.png"))
  var dyes={"Frond":"759649","LeafGold":"ad7b39","SandGrass":"a9b15a","Tray":"b54c2c","Stone":"b6bfc1","Crag":"fff1d2","TreeLeaf":"efedca"}
  if key in dyes:m.set_shader_parameter("tint",Color(dyes[key]))

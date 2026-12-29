@@ -114,6 +114,7 @@ func begin():
  v.kit.lift=0.
  v.kit.showing=0.
  v.kit.pull(0)
+ g.nav.anchored=true
  active=true
  waiting_board.visible=false
  rig.visible=true
@@ -311,7 +312,7 @@ func follow_wave(dt,snap):
  # In a barrel the lens must remain below the roof and on the open side
  # of the wall, including when orbiting a frozen jump.
  var local=spot.local(Vector2(cam.x,cam.z))
- var wave=spot.sample(local.x,g.clock,run.boat)
+ var wave=spot.sample(local.x,g.clock)
  if wave.y>1.:
   var across=local.y-wave.x
   var cover=smoothstep(1.,4.5,wave.y)*smoothstep(-5.,-3.,run.cross_wave)

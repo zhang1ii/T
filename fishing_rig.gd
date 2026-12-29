@@ -12,6 +12,7 @@ var line=MeshInstance3D.new()
 var spool=Node3D.new()
 var handle
 var bobber=Node3D.new()
+var float_water=preload("res://ocean_swell.gd").State.new()
 var target=Node3D.new()
 var model=Fish.new()
 var hands=[]
@@ -331,7 +332,8 @@ func tick(dt):
  target.visible=f.phase==f.AIM
  model.visible=f.phase in [f.WAITING,f.BITE,f.FIGHT,f.LIFT,f.SHOW]
  if tackle.visible:draw_rod(dt,lift)
- var water=f.water(f.point)
+ g.ocean.sample(f.point,g.clock,float_water)
+ var water=g.nav.world(f.point,float_water.height)
  var aim=water+Vector3.UP*.043
  var slack=1.
  var dip=.0
@@ -352,7 +354,8 @@ func tick(dt):
   dip=.11+.056*sin(f.age*11.)
   slack=1.-f.fight.tension
  bobber.position=aim-Vector3.UP*dip
- bobber.rotation=Vector3(.096*sin(g.clock*3.),.0,.083*cos(g.clock*2.)+dip*1.8)
+ var normal=Vector3.UP.lerp(float_water.normal,.7).normalized() if f.phase>=f.WAITING else Vector3.UP
+ bobber.basis=Basis(Quaternion(Vector3.UP,normal))*Basis(Vector3.BACK,dip*1.8)
  var endpoint=bobber.to_global(Vector3.UP*.175)
  if model.visible:
   var length=f.sample.mm*.001

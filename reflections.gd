@@ -6,7 +6,11 @@ var mirror:Camera3D
 var g
 var env:Environment
 var enabled=false
-var facing=Vector3.ZERO
+var captured:=-INF
+var last_camera:=Transform3D.IDENTITY
+var last_lights:=0
+func invalidate():
+ captured=-INF
 func setup(scene):
  g=scene
  if DisplayServer.get_name()=="headless" or g.args.has("no_mirror"):return
@@ -60,10 +64,19 @@ func tick():
  if visible!=enabled:
   enabled=visible
   g.sea_mat.set_shader_parameter("show_port",enabled)
-  target.render_target_update_mode=SubViewport.UPDATE_ALWAYS if enabled else SubViewport.UPDATE_DISABLED
+  invalidate()
+  if not enabled:target.render_target_update_mode=SubViewport.UPDATE_DISABLED
  if not visible:return
  var width=g.get_viewport().get_visible_rect().size.aspect()
  var sz=Vector2i(clampi(roundi(324.*width),288,912),324)
+ # A frozen sea may still be photographed, relit or viewed from a new angle.
+ # Skip only an identical reflection, never a moving frame.
+ var lights:=int(g.evening)+2*int(g.lit)+4*int(g.site.tern.spot.visible)
+ if captured==g.clock and last_camera==g.camera.global_transform and mirror.fov==g.camera.fov and target.size==sz and lights==last_lights:return
+ captured=g.clock
+ last_camera=g.camera.global_transform
+ last_lights=lights
+ target.render_target_update_mode=SubViewport.UPDATE_ONCE
  if target.size!=sz:target.size=sz
  env.ambient_light_energy=.398 if g.evening else .804
  var view=g.camera.global_basis

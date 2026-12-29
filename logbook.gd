@@ -89,7 +89,7 @@ func _draw():
     text_at(Vector2(mid.x,55),"到达后自动停船     ·     看向船边长板按 E 下水",18,MILK,.5,4)
    elif v.nav.tern:
     var command="E 靠泊" if v.action=="dock" else "X 离舵"
-    text_at(Vector2(mid.x,55),"燕鸥号   %.1f 节   ·   %s   ·   Z 远近   ·   空格 领航"%[v.nav.speed*1.9438,command],18,MILK,.5,4)
+    text_at(Vector2(mid.x,55),"燕鸥号   %.1f 节   ·   %s   ·   Z 远近   ·   空格 领航"%[v.g.motion.velocity.length()*1.9438,command],18,MILK,.5,4)
    elif v.nav.target>=v.nav.FIRST_BREAK:
     text_at(Vector2(mid.x,55),"空格  领航至浪区     ·     Tab  海图",18,MILK,.5,4)
    elif v.moving<6. or v.nav.target>=3 or v.nav.cruise:
@@ -99,6 +99,8 @@ func _draw():
   elif v.first>0. and v.g.pos.y>=-2.154 and v.remain<=0.:
    text_at(Vector2(mid.x,size.y-61),"G  拿竿     ·     N  图鉴     ·     B  背包     ·     Tab  寻找钓场和浪区",19,MILK,.5,5)
   if v.action!="" and v.visible_hint:focus()
+ if v.g.paused_motion and not v.g.surf.active and not v.camera_mode:
+  text_at(Vector2(40,54),"海面已定格    P 继续",18,GOLD,.0,4)
  if v.remain>0.:
   text_at(Vector2(mid.x,size.y-60),v.moment,19,Color(MILK,clampf(v.remain*2.7,.0,1.)),.5,5)
  if v.flash>.0:draw_rect(Rect2(Vector2.ZERO,size),Color(.018,.021,.022,sin(v.flash*PI)*.92))
@@ -202,7 +204,7 @@ func pause_menu():
  var origin=Vector2(105,mid.y-(324 if helping else 157))
  text_at(origin,("海上冲浪" if v.g.surf.active else "驾驶与步行") if helping else "漂流小镇",41,MILK,.0,3)
  if helping:
-  var list=[["W A S D","步行  /  驾驶"],["E","交互  /  掌舵  /  靠泊"],["Tab","海图，点选航点"],["空格","领航  /  坐下或起身"],["Shift     X","加速  /  离舵"],["G    B    N","甲板钓鱼  /  背包  /  海洋图鉴"],["4    5","琥珀流  /  白帆礁"],["Q    左键","相机  /  快门"],["滚轮     右键","变焦  /  望远"],["J    A D","相册  /  翻页"],["T  L  Z","日落 / 灯光 / 跟船远近"],["C    V","蹲下  /  稳定视角"],["I     P","远岛  /  定格"],["M    F","静音  /  全屏"],["R    F2","回到甲板  /  隐藏界面"]]
+  var list=[["W A S D","步行  /  驾驶"],["E","交互  /  掌舵  /  靠泊"],["Tab","海图，点选航点"],["空格","领航  /  坐下或起身"],["Shift     X","加速  /  离舵后再按 X 下锚或起锚"],["G    B    N","甲板钓鱼  /  背包  /  海洋图鉴"],["4    5","琥珀流  /  白帆礁"],["Q    左键","相机  /  快门"],["滚轮     右键","变焦  /  望远"],["J    A D","相册  /  翻页"],["T  L  Z","日落 / 灯光 / 跟船远近"],["C    V","蹲下  /  稳定视角"],["I     P","远岛  /  定格"],["M    F","静音  /  全屏"],["R    F2","回到甲板  /  隐藏界面"]]
   if v.g.surf.active:
    list=[["W","按住划水，站稳后加速出管"],["A    D","向左下切  /  向右沿浪壁爬升"],["S","减速，让卷起的浪追上来"],["松开转向","顺势滑行，贴浪后按 A 回切"],["空格","起跳，落板前松开方向更稳"],["右键拖动","环顾四周，松开回正"],["P    Q","定格  /  拍下冲浪照"],["滚轮","定格时拉近或拉远镜头"],["T    V","切换日落  /  稳定视角"],["R","回到船上"],["M    F","静音  /  全屏"],["F2","隐藏提示"]]
   else:list.append(["6    7","南湾长浪  /  外海巨浪，停船看向长板按 E"])

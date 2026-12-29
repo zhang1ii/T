@@ -71,7 +71,9 @@ blender -b -t 2 --factory-startup --python 开发工具/reef_fish.py -- /path/to
 | 剧情 | `story_test.gd` 93 项通过，含三港航程、拍照条件、任务交付、父女合影、相册和重载 |
 | 外海（上轮基线对照） | `offshore_test.gd` 38 项中 35 项通过，基线和上轮钓鱼分支都出现下列 3 项问题 |
 
-### 原有外海问题
+### 原有外海问题（历史记录）
+
+后续的[海洋 3.0 验收](ocean.md)重新复现并修复了以下三项问题。原有 `offshore_test.gd` 的 38 项断言现已全部通过。
 
 外海测试只加载 `pilot.gd` 和其依赖的 `surf_break.gd`。这两个文件与测试脚本相对基线均无改动。上轮两次输出一致，保留原失败断言。
 

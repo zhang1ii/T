@@ -228,7 +228,7 @@ func frozen():
 func eye_height():
  return [1.24,1.24,1.185,1.198,1.216][pose]
 func reset_position():
- if nav.steering:nav.stop()
+ if nav.steering:nav.stop(g.surf.sea.nearby(nav.point)!=null)
  pose=0
  g.sitting=false
  camera_mode=false
@@ -309,7 +309,8 @@ func choose_stop(i,depart=false):
  if i>=3 and not depart:say("已标记 "+nav.sea_name(i)+"   ·   Tab 展开海图，按空格领航")
  if depart and nav.moored!=i and g.pos.y> -2.35:
   if nav.steering:
-   if not nav.autopilot():say("航道受阻")
+   if nav.autopilot():g.paused_motion=false
+   else:say("航道受阻")
   else:transition("cruise")
 func candidate(key,label,pt,distance,cosine,weight=0.):
  var ray=pt-g.camera.global_position
@@ -486,18 +487,20 @@ func transition(which,k=-1):
    if which=="cruise":nav.autopilot()
    save()
   "stop":
-   nav.stop()
+   camera_mode=false
+   var reef=g.surf.sea.nearby(nav.point)
+   nav.stop(k>=3 or reef!=null)
    var zone=nav.fishing_zone()
    if zone>=2:
     if nav.target==zone+1:nav.target=diary.target
     if k>=3:
      g.yaw=nav.angle(fishing.buoy_point(zone-2)-nav.point)-nav.course
      g.pitch=-.12
-   say(fishing.zone_name(fishing.zone_at(nav.point))+"   ·   G 拿竿    N 图鉴    Tab 返航",4.8)
+   var hold="已下锚   ·   X 起锚" if nav.anchored else "随浪漂流   ·   X 下锚"
+   say(fishing.zone_name(fishing.zone_at(nav.point))+"   ·   "+hold+"   ·   G 拿竿    Tab 返航",4.8)
    g.pos=Vector2(.065,1.445)
    g.eye=1.57
    if nav.tern:stern_position()
-   var reef=g.surf.sea.nearby(nav.point)
    if reef:
     if nav.target>=nav.FIRST_BREAK:nav.target=diary.target
     g.surf.face_board(reef)
@@ -939,6 +942,9 @@ func input(event):
    elif action in ["lounge","table","strand"]:use()
   KEY_X:
    if nav.steering:transition("stop")
+   elif nav.moored<0 and not camera_mode and not fishing.phase and not in_talk:
+    nav.anchored=not nav.anchored
+    say("已下锚   ·   X 起锚" if nav.anchored else "起锚，随浪漂流   ·   X 下锚")
   KEY_F2:hidden=not hidden
   KEY_1,KEY_2,KEY_3,KEY_4,KEY_5,KEY_6,KEY_7:
    if not camera_mode:choose_stop(k-KEY_1,nav.steering)

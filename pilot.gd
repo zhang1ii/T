@@ -31,8 +31,8 @@ func ahead_blocked():
  return speed>3. and not cruise and not clear_path(point,point+forward()*speed*2.)
 
 func near_reef():
- for c in REEFS:
-  if point.distance_to(c[0])<c[1]+85.:return true
+ for c in cells.get(cell(point),EMPTY_CELL):
+  if c[2] and point.distance_to(c[0])<c[1]+85.:return true
  return false
 const ROCK=Vector2(140.9,-208.97)
 const START=Vector2.ZERO
@@ -41,6 +41,8 @@ var course=0.
 var steering=false
 var cruise=false
 var moored=-1
+# Start at anchor so the deck is still here during the introduction.
+var anchored=true
 # At Mana both vessels are available. Elsewhere this identifies the travelling hull.
 var tern=false
 var target=0
@@ -58,6 +60,26 @@ var owns_tug=false
 var family=false
 var beach_cells={}
 var shore_indexed=false
+# The cell halo covers both the 85 m island visibility check and a high-speed
+# helm preview. Long chart legs fall back to the complete obstacle list.
+const CELL_SIZE=96.
+const EMPTY_CELL=[]
+const CLEARANCE=2.
+# Leave 1 mm for rounding when the sweep ends exactly on a boundary.
+const SKIN=.001
+var cells={}
+var detours=PackedVector2Array()
+var chart_origin=Vector2.INF
+var chart_target=-1
+var chart_legs=[]
+var replan_delay=0.
+# Carry sub-ULP motion between ticks, including very slow offshore drift.
+var residual=Vector2.ZERO
+var last_point=Vector2.INF
+
+func cell(p:Vector2)->Vector2i:
+ return Vector2i((p/CELL_SIZE).floor())
+
 func _init():
  for i in 3:
   var c=BERTH[i]+Vector2(0,-7.223)
@@ -69,7 +91,19 @@ func _init():
     obstacles.append([BERTH[0]+Vector2(item[0],item[1]),item[2]])
   if i==1:obstacles.append([BERTH[i]+Vector2(7.85,-3.04),5.74])
   if i==2:obstacles.append([BERTH[i]+Vector2(5.62,-6.99),5.66])
+ var land_count=obstacles.size()
  obstacles.append_array(REEFS)
+ for i in obstacles.size():
+  var c=obstacles[i]
+  var circle=[c[0],c[1],i>=land_count]
+  var radius=Vector2.ONE*(c[1]+CELL_SIZE)
+  var lo=cell(c[0]-radius)
+  var hi=cell(c[0]+radius)
+  for x in range(lo.x,hi.x+1):
+   for y in range(lo.y,hi.y+1):
+    var key=Vector2i(x,y)
+    if not cells.has(key):cells[key]=[]
+    cells[key].append(circle)
  find_nearby()
 
 func aboard_tern():
@@ -104,8 +138,10 @@ func find_nearby():
  if moored>=0:nearest=moored
 
 func unmoor():
+ anchored=false
  var m=moored
  if m>=0:
+  residual=Vector2.ZERO
   point=BERTH[m]+OFFING
   course=PI
   if target!=m:course=angle(waypoint(target)+(Vector2(0,6) if target<3 else Vector2.ZERO)-point)
@@ -117,13 +153,16 @@ func unmoor():
 func moor(i):
  if i==0:tern=false
  moored=i
+ residual=Vector2.ZERO
  point=BERTH[i]
  course=0.
  stop()
  cooldown=0.
  find_nearby()
 
-func stop():
+func stop(drop_anchor:=false):
+ anchored=drop_anchor
+ residual=Vector2.ZERO
  speed=0.
  turn=0.
  steering=false
@@ -136,14 +175,20 @@ func cancel_cruise():
 
 func valid(p:Vector2,extra=0.):
  if not p.is_finite():return false
- for c in obstacles:
-  if p.distance_to(c[0])<c[1]+extra-.01:return false
+ for c in cells.get(cell(p),EMPTY_CELL) if extra<=CELL_SIZE else obstacles:
+  if p.distance_to(c[0])<c[1]+extra:return false
  return true
 
-func clear_path(a,b):
- for c in obstacles:
+func clear_path(a:Vector2,b:Vector2,extra:=0.)->bool:
+ if not a.is_finite() or not b.is_finite():return false
+ var local=a.distance_to(b)+extra<=CELL_SIZE
+ for c in cells.get(cell(a),EMPTY_CELL) if local else obstacles:
   var closest=Geometry2D.get_closest_point_to_segment(c[0],a,b)
-  if closest.distance_to(c[0])<c[1]-.015:return false
+  var radius:float=c[1]+extra
+  # A boat departing just outside a reef may be inside the extra planning
+  # margin. It may travel outwards but cannot head deeper into that margin.
+  var distance:=closest.distance_to(c[0])
+  if distance<c[1] or (distance<radius and closest!=a):return false
  return true
 
 func chart_path(i):
@@ -160,28 +205,43 @@ func plan():
  return path_between(point,target)
 
 func path_between(origin:Vector2,destination:int):
+ if origin!=chart_origin or destination!=chart_target:
+  chart_origin=origin
+  chart_target=destination
+  chart_legs=search(origin,destination)
+ # The navigator consumes waypoints. Never pop the cached map preview.
+ return chart_legs.duplicate()
+
+func search(origin:Vector2,destination:int):
  var goal=waypoint(destination)
  if destination<3:goal+=Vector2(0,5.34)
- if clear_path(origin,goal):return [goal]
- var nodes=[origin,goal]
- for c in obstacles:
-  var rad=c[1]+maxf(2.4,c[1]*.134)
-  for j in 10:
-   var p=c[0]+Vector2.from_angle(j*TAU/10.)*rad
-   if valid(p,.6):nodes.append(p)
- var paths=[-1]
- var costs=[0.]
- var searched={}
- for j in nodes.size()-1:
-  paths.append(-1)
-  costs.append(INF)
+ if clear_path(origin,goal,CLEARANCE):return [goal]
+ # Generate stationary detours only once. A* examines short plausible legs
+ # first, avoiding the full visibility graph on each map redraw.
+ if detours.is_empty():
+  for c in obstacles:
+   var rad=c[1]+CLEARANCE+maxf(2.4,c[1]*.134)
+   for j in 10:
+    var p=c[0]+Vector2.from_angle(j*TAU/10.)*rad
+    if valid(p,CLEARANCE):detours.append(p)
+ var nodes=PackedVector2Array([origin,goal])
+ nodes.append_array(detours)
+ var paths=PackedInt32Array()
+ var score=PackedFloat64Array()
+ var costs=PackedFloat64Array()
+ var closed=PackedByteArray()
+ for array in [paths,score,costs,closed]:array.resize(nodes.size())
+ score.fill(INF)
+ costs.fill(INF)
+ costs[0]=0.
+ score[0]=0.
  for j in nodes.size():
   var k=-1
   var best=INF
   for i in nodes.size():
-   if not searched.has(i) and costs[i]<best:
+   if not closed[i] and score[i]<best:
     k=i
-    best=costs[i]
+    best=score[i]
   if k==-1:break
   if k==1:
    var path=[]
@@ -189,17 +249,68 @@ func path_between(origin:Vector2,destination:int):
     path.push_front(nodes[k])
     k=paths[k]
    return path
-  searched[k]=true
+  closed[k]=1
   for i in nodes.size():
-   if searched.has(i):continue
-   var weight=best+nodes[i].distance_to(nodes[k])
-   if weight<costs[i] and clear_path(nodes[k],nodes[i]):
-    costs[i]=weight
-    paths[i]=k
+   if closed[i]:continue
+   var weight=costs[k]+nodes[i].distance_to(nodes[k])
+   if weight>=costs[i]:continue
+   var estimate=weight+nodes[i].distance_to(goal)
+   if estimate>=score[1] or not clear_path(nodes[k],nodes[i],CLEARANCE):continue
+   costs[i]=weight
+   score[i]=estimate
+   paths[i]=k
  return []
+
+# Both helm and ocean forces sweep the same hull envelope. Resolve an initial
+# overlap (legacy placements), then spend the remaining motion along the
+# tangent. Sweep again before sliding, so a second rock cannot be crossed.
+func displace(delta:Vector2)->Vector2:
+ if moored>=0 or not delta.is_finite():return Vector2.ZERO
+ var start:Vector2=point
+ if point!=last_point:residual=Vector2.ZERO
+ var motion:Vector2=delta+residual
+ residual=Vector2.ZERO
+ for iteration in 4:
+  var nearby:Array=cells.get(cell(point),EMPTY_CELL) if motion.length()<=CELL_SIZE else obstacles
+  var first:=1.
+  var normal:=Vector2.ZERO
+  var push:=0.
+  var length2:=motion.length_squared()
+  for c in nearby:
+   var offset:Vector2=point-c[0]
+   var radius:float=c[1]+SKIN
+   var gap:=offset.length_squared()-radius*radius
+   if gap<0.:
+    # Resolve an overlap or a start in the 1 mm contact skin.
+    normal=offset.normalized() if offset!=Vector2.ZERO else Vector2.DOWN
+    push=radius-offset.length()
+    first=0.
+    break
+   var inward:=-motion.dot(offset)
+   if inward<=0. or gap>2.*inward*first:continue
+   var disc:=inward*inward-gap*length2
+   if disc<=0.:continue
+   # First positive root, using a form stable even very near contact.
+   var hit:=gap/(inward+sqrt(disc))
+   if hit<=first:
+    first=hit
+    normal=(offset+motion*hit).normalized()
+  if normal==Vector2.ZERO:
+   var previous:Vector2=point
+   point+=motion
+   residual=motion-(point-previous)
+   break
+  boundary=true
+  point+=motion*first+normal*(push+SKIN)
+  motion*=1.-first
+  motion-=normal*minf(.0,motion.dot(normal))
+ last_point=point
+ find_nearby()
+ return point-start
 
 func autopilot():
  if not steering:return false
+ replan_delay=.0
  route=plan()
  cruise=not route.is_empty()
  approach=false
@@ -208,6 +319,7 @@ func autopilot():
 func tick(dt,gas=0.,rudder=0.,fast=false):
  boundary=false
  cooldown=maxf(0.,cooldown-dt)
+ replan_delay=maxf(.0,replan_delay-dt)
  if not steering or dt<=0.:return
  if gas!=0. or rudder!=0.:cancel_cruise()
  var desired=(BOOST_SPEED if fast else NORMAL_SPEED)*gas if gas>=0 else 3.26*gas
@@ -237,26 +349,17 @@ func tick(dt,gas=0.,rudder=0.,fast=false):
  course=wrapf(course+dt*turn,-PI,PI)
  speed=move_toward(speed,desired,dt*(13.5 if abs(speed)>abs(desired) or desired*speed<0 else 6.2))
  if abs(speed)>.0001:
-  var q=point+forward()*dt*speed
-  if valid(q):
-   point=q
-  elif not cruise:
-   # Keep the tangential motion on a glancing hit, without cutting through a second reef.
-   boundary=true
-   var motion=q-point
-   for c in obstacles:
-    if q.distance_to(c[0])<c[1]-.01:
-     var normal=c[0].direction_to(point)
-     var slide=motion.slide(normal)
-     if valid(point+slide):point+=slide
-     speed*=slide.length()/maxf(.00001,motion.length())
-     break
-  else:
-   speed=0.
-   route=plan()
-   if route.is_empty():cancel_cruise()
-   boundary=true
- find_nearby()
+  var motion=forward()*dt*speed
+  var moved=displace(motion)
+  if boundary:
+   if not cruise:
+    speed*=minf(1.,moved.length()/motion.length())
+   elif replan_delay<=0.:
+    speed=0.
+    route=plan()
+    replan_delay=.6
+    if route.is_empty():cancel_cruise()
+ else:find_nearby()
 
 # Board shop coordinates. North is inland here, matching the floor plan in shaper.py.
 const STUDIO=Vector2(10.585,26.975)

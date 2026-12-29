@@ -64,7 +64,7 @@ func point()->Vector2:
 
 func update_wave():
  front=spot.front(s,clock)
- wave=spot.section(s,clock,front,boat)
+ wave=spot.section(s,clock,front)
  cross_wave=u-wave.x
 
 func incoming_id()->int:
