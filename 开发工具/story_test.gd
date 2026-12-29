@@ -38,10 +38,22 @@ func settle():
  step(4)
 func snap(k,delay=5):
  await frames(delay)
+ if DisplayServer.get_name()=="headless":return
  await RenderingServer.frame_post_draw
  var img=root.get_texture().get_image()
  img.resize(1112,626,Image.INTERPOLATE_LANCZOS)
  img.save_png(out.path_join("qa_"+k+".png"))
+func take_story_photo(space):
+ if DisplayServer.get_name()!="headless":
+  if space:tap(KEY_SPACE)
+  else:click(Vector2(800,450))
+  return
+ # Headless has no camera pixels. Keep composition, image storage and story gates.
+ check(v.camera_mode and not v.taking,"camera ready")
+ v.compose()
+ var img=Image.create(160,90,false,Image.FORMAT_RGB8)
+ img.fill(Color("8caaba") if v.portrait else Color("c29664"))
+ v.develop(img,"西娜和马努" if v.portrait else "KORO",g.evening,v.lens_ready,g.pod.visible_subject(v),v.portrait)
 func aim(pt):
  var dir=(pt-g.camera.global_position).normalized()
  g.pitch=asin(dir.y)
@@ -88,6 +100,10 @@ func sail(k):
   g.site.refresh()
   step(6)
 func start():
+ if not OS.get_cmdline_user_args().has("sandbox"):
+  print("Please add -- sandbox")
+  quit(2)
+  return
  out=OS.get_cmdline_user_args()[-1]
  g=load("res://sea.tscn").instantiate()
  root.add_child(g)
@@ -182,10 +198,10 @@ func start():
  aim(g.site.light_house-Vector3.UP*3.79)
  check(v.lens_ready,"framing at station")
  await snap("photo",12)
- click(Vector2(800,450))
+ take_story_photo(false)
  await frames(4)
  step(6)
- check(d.film.size()==1 and d.gift!="" and d.chapter==2 and FileAccess.file_exists(d.base+d.gift),"real photo")
+ check(d.film.size()==1 and d.gift!="" and d.chapter==2 and FileAccess.file_exists(d.base+d.gift),"photo saved")
  check(g.site.boardprints[0].albedo_texture==d.photo(d.film[0].file) and g.site.boardprints[1].albedo_texture==g.site.boardstock[1],"first print in shaping room")
  tap(KEY_Q)
  step(8)
@@ -225,7 +241,7 @@ func start():
  step(14)
  check(v.portrait,"together in view")
  await snap("portrait",9)
- tap(KEY_SPACE)
+ take_story_photo(true)
  await frames(4)
  step(8)
  check(d.film.size()==2 and d.family!="" and g.site.family_print.visible,"family keepsake")
@@ -258,4 +274,4 @@ func start():
  check(reload.ok and not reload.recovered and reload.chapter==4 and reload.place==2 and reload.serial==2 and reload.meals==0 and reload.film.size()==2 and reload.coffees==0 and reload.gift==d.gift and reload.family==d.family and reload.photo(d.family)!=null and reload.photo(d.gift)!=null,"restore")
  check(g.site.boardprints[0].albedo_texture==d.photo(d.film[0].file) and g.site.boardprints[1].albedo_texture==d.photo(d.film[1].file),"pair of prints in shaping room")
  print("RESULT ",passed," passed ",problems.size()," failed: ",problems)
- g.leave_scene()
+ g.leave_scene(problems.size())
