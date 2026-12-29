@@ -15,10 +15,45 @@ func check(ok:bool,label:String):
  checks+=1
  if not ok:errors.append(label)
 
-func grid(mesh:ArrayMesh)->bool:
- var arrays:=mesh.surface_get_arrays(0)
- var points:PackedVector3Array=arrays[Mesh.ARRAY_VERTEX]
- var indices:PackedInt32Array=arrays[Mesh.ARRAY_INDEX]
+# Match every rendered triangle against the single disk. A vertex on a
+# boundary must match bit-for-bit and may appear in several sector buffers.
+func grid(root_mesh:MeshInstance3D)->bool:
+ var reference:=Grid.build().surface_get_arrays(0)
+ var points:PackedVector3Array=reference[Mesh.ARRAY_VERTEX]
+ var indices:PackedInt32Array=reference[Mesh.ARRAY_INDEX]
+ var lookup:={}
+ var remaining:={}
+ for j in points.size():lookup[points[j]]=j
+ for j in range(0,indices.size(),3):
+  remaining[Vector3i(indices[j],indices[j+1],indices[j+2])]=true
+ check(lookup.size()==points.size() and remaining.size()*3==indices.size(),"unique disk vertices and triangles")
+ var source_count:=0
+ var unmatched:=0
+ var shifted:=0
+ var bounds_ok:=true
+ var material_ok:=true
+ for part:MeshInstance3D in [root_mesh]+root_mesh.get_children():
+  var arrays:=part.mesh.surface_get_arrays(0)
+  var vertices:PackedVector3Array=arrays[Mesh.ARRAY_VERTEX]
+  var triangles:PackedInt32Array=arrays[Mesh.ARRAY_INDEX]
+  var local:=PackedInt32Array()
+  for p in vertices:
+   var id:int=lookup.get(p,-1)
+   if id<0:shifted+=1
+   local.append(id)
+  source_count+=vertices.size()
+  for j in range(0,triangles.size(),3):
+   var face:=Vector3i(local[triangles[j]],local[triangles[j+1]],local[triangles[j+2]])
+   if not remaining.erase(face):unmatched+=1
+  var box:=part.custom_aabb
+  var mesh_box:=part.mesh.get_aabb()
+  bounds_ok=bounds_ok and box.position.y<=-6. and box.end.y>=6. and box.grow(.001).encloses(mesh_box)
+  material_ok=material_ok and part.material_override==root_mesh.material_override and part.cast_shadow==GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+  if part!=root_mesh and part.transform!=Transform3D.IDENTITY:bounds_ok=false
+ print("Sectors ",root_mesh.get_child_count(),", ",source_count," vertices including seams, ",shifted," shifted, ",unmatched," unmatched, ",remaining.size()," missing faces")
+ check(shifted==0 and unmatched==0 and remaining.is_empty(),"identical positions and oriented triangles")
+ check(source_count<points.size()*1.06 and root_mesh.get_child_count()==Grid.SECTORS,"bounded sector seams")
+ check(material_ok and bounds_ok,"shared material, transforms and displacement bounds")
  var reversed:=0
  var edges:={}
  for j in range(0,indices.size(),3):
@@ -87,7 +122,7 @@ func run():
  root.add_child(g)
  g.set_process(false)
  check(g.diary.read_only,"isolated player")
- check(grid(g.ocean_mesh.mesh),"grid completed")
+ check(grid(g.ocean_mesh),"grid completed")
  check(pool(g),"pool completed")
  print("OCEAN GRID ",checks," checks, ",errors.size()," issues ",errors)
  await g.leave_scene(1 if errors else 0)

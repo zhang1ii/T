@@ -232,14 +232,23 @@ func prepare_sea():
  sea_mat.set_shader_parameter("focus_map",tex("focusing.png"))
  sea_mat.set_shader_parameter("detail",tex("ripples.png"))
  sea_mat.set_shader_parameter("lather",tex("surf.png"))
- var mesh=MeshInstance3D.new()
- mesh.mesh=preload("res://ocean_grid.gd").build()
- mesh.name="Pacific"
- ocean_mesh=mesh
- mesh.material_override=sea_mat
- mesh.extra_cull_margin=6.
- mesh.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
- add_child(mesh)
+ var parts:=[]
+ ocean_mesh=sea_piece(preload("res://ocean_grid.gd").build(parts))
+ ocean_mesh.name="Pacific"
+ add_child(ocean_mesh)
+ for sector:ArrayMesh in parts:ocean_mesh.add_child(sea_piece(sector))
+
+func sea_piece(part:ArrayMesh)->MeshInstance3D:
+ var piece:=MeshInstance3D.new()
+ piece.mesh=part
+ piece.material_override=sea_mat
+ # Pacific vertices shift vertically with the swell and horizon drop.
+ var bounds:=part.get_aabb()
+ bounds.position.y=-12.
+ bounds.size.y=24.
+ piece.custom_aabb=bounds
+ piece.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+ return piece
 
 func prepare_land():
  rocks=preload("res://assets/skerries.glb").instantiate()

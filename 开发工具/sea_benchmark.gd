@@ -2,6 +2,8 @@ extends SceneTree
 # Run these separately. Screenshots involve a GPU readback and must not enter frame statistics.
 # godot --resolution 1600x900 --script 开发工具/sea_benchmark.gd -- sandbox shots /absolute/output
 # godot --resolution 1600x900 --script 开发工具/sea_benchmark.gd -- sandbox frames /absolute/output
+# godot --resolution 1600x900 --script 开发工具/sea_benchmark.gd -- sandbox focus /absolute/output
+# Focus measures only mana and tern, keeping the frames.json schema and frame settings.
 # For uncapped diagnostics add --disable-vsync --max-fps 0 before --script and use a new folder.
 
 const SIZE := Vector2i(1600, 900)
@@ -9,6 +11,7 @@ const STEP := 1.0 / 60.0
 const WARMUP := 90
 const SAMPLES := 300
 const CASES := ["spawn", "mana", "open", "far", "outer", "tern", "surf"]
+const FOCUS_CASES := ["mana", "tern"]
 const DISTANT := Vector2(12288., -4096.)
 var g
 var nav
@@ -22,8 +25,8 @@ func _initialize() -> void:
 
 func run() -> void:
  var args := OS.get_cmdline_user_args()
- if args.size()!=3 or args[0]!="sandbox" or args[1] not in ["frames","shots"] or not args[2].is_absolute_path():
-  push_error("Expected -- sandbox shots|frames /absolute/output")
+ if args.size()!=3 or args[0]!="sandbox" or args[1] not in ["frames","shots","focus"] or not args[2].is_absolute_path():
+  push_error("Expected -- sandbox shots|frames|focus /absolute/output")
   quit(2)
   return
  if DisplayServer.get_name()=="headless" or RenderingServer.get_current_rendering_method()!="forward_plus":
@@ -31,7 +34,8 @@ func run() -> void:
   quit(2)
   return
  output=args[2]
- mode=args[1]
+ var cases: Array = FOCUS_CASES if args[1]=="focus" else CASES
+ mode="frames" if args[1]=="focus" else args[1]
  if DirAccess.make_dir_recursive_absolute(output)!=OK:
   push_error("Cannot create "+output)
   quit(2)
@@ -62,8 +66,8 @@ func run() -> void:
  else:
   setup.warmup=WARMUP
   setup.samples=SAMPLES
-  for id in CASES:await measure(id)
- if results.size()!=(shot_count() if mode=="shots" else CASES.size()):errors.append("Incomplete run")
+  for id in cases:await measure(id)
+ if results.size()!=(shot_count() if mode=="shots" else cases.size()):errors.append("Incomplete run")
  var file:=FileAccess.open(output.path_join(mode+".json"),FileAccess.WRITE)
  if file:
   file.store_string(JSON.stringify({"settings":setup,"results":results,"errors":errors},"  "))
