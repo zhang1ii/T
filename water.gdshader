@@ -33,6 +33,19 @@ varying vec3 world_p;
 varying vec3 swell;
 varying float peaks;
 
+uniform vec4 shoal;
+uniform vec4 shoal_members[7];
+uniform vec4 line_fish; // position, heading, length
+uniform vec4 line_ring; // splash point, birth time, strength
+float shoal_shadow(vec2 offset,float a,float size,float phase){
+ vec2 forward=vec2(-cos(a),sin(a));
+ vec2 p=vec2(dot(offset,forward),dot(offset,vec2(-forward.y,forward.x)))/size;
+ p.y+=sin(phase+p.x*5.)*.073*smoothstep(-.1,.5,-p.x);
+ float body=length((p-vec2(.087,0.))*vec2(2.18,7.72));
+ float fan=max(abs(p.x+.427)*9.,abs(p.y)/(max(.0,-p.x-.273)*.63+.02));
+ return 1.-smoothstep(.49,1.22,min(body,fan));
+}
+
 void vertex(){
  vec2 q=VERTEX.xz;
  vec3 face_normal=vec3(0.,1.,0.);
@@ -179,6 +192,36 @@ void fragment(){
   for(int j=0;j<3;j++){
    vec3 dolphin=pod[j];
    shadow_fin+=dolphin.z*(1.-smoothstep(.0,1.08,length(xz-dolphin.xy)));
+  }
+ }
+ if(r<42. && shoal.z>0. && distance(xz,shoal.xy)<3.4){
+  for(int j=0;j<7;j++){
+   vec4 member=shoal_members[j];
+   vec2 offset=xz-member.xy;
+   float ds=dot(offset,offset);
+   if(ds<.94){
+    float start=shoal.w-float(j)*.129;
+    float fish=shoal_shadow(offset+.022*a,member.z,member.w,t*10.+float(j));
+    shadow_fin+=shoal.z*.77*fish;
+    if(start>=0. && start<1.){
+     float splash=1.-smoothstep(.01,.073,abs(sqrt(ds)-.07-.54*start));
+     wake+=shoal.z*(splash*.91+fish*1.73)*(1.-smoothstep(.07,.98,start));
+    }
+   }
+  }
+ }
+ if(r<36. && line_fish.w>0.){
+  vec2 offset=xz-line_fish.xy+(a+b)*.019;
+  if(dot(offset,offset)<3.5)shadow_fin+=.91*shoal_shadow(offset,line_fish.z,line_fish.w,t*13.);
+ }
+ if(r<36. && line_ring.w>0.){
+  float age=clock-line_ring.z;
+  if(age>=0. && age<1.96){
+   float radius=length(xz-line_ring.xy)+.014*a.x;
+   float ripple=abs(radius-.12-age*(.58+.36*line_ring.w));
+   float crest=1.-smoothstep(.015,.078+age*.03,ripple);
+   float foam_patch=1.-smoothstep(.0,.19+.38*age,radius);
+   wake+=(crest*1.42+foam_patch*2.15)*(1.-smoothstep(.05,1.96,age))*line_ring.w;
   }
  }
  float close=1.-smoothstep(0.,1.5,edge);

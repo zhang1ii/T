@@ -6,6 +6,8 @@ const PAUSE=2
 const HELP=4
 const ALBUM=5
 const BAG=6
+const GUIDE=7
+var guide=preload("res://fish_guide.gd").new()
 var fishing=preload("res://fishing.gd").new()
 const DRIVER=preload("res://assets/propeller.wav")
 const CAFE=preload("res://assets/kettle.wav")
@@ -87,6 +89,8 @@ func setup(game):
  nav=g.nav
  diary=g.diary
  site=g.site
+ add_child(guide)
+ guide.v=self
  add_child(fishing)
  fishing.setup(self)
  var layer=CanvasLayer.new()
@@ -171,12 +175,14 @@ func quiet(on):
   site.chime.stop()
   g.planks.stop()
   g.pod.hush()
+  fishing.rig.hush()
 func save():
  if not diary.journal(nav,g.evening):
   say("本次无法保存进度",5.)
   return false
  return true
 func close_game():
+ fishing.cancel()
  if diary.ok:save()
  for player in [motor,cafe,effect,paper,bark,site.chime]:
   player.stop()
@@ -187,14 +193,17 @@ func say(text,seconds=2.6):
  remain=seconds
 func control_mouse():
  if g.sandbox:return
- Input.mouse_mode=Input.MOUSE_MODE_VISIBLE if panel in [MAP,PAUSE,HELP] else Input.MOUSE_MODE_CAPTURED
+ Input.mouse_mode=Input.MOUSE_MODE_VISIBLE if panel in [MAP,PAUSE,HELP,GUIDE] else Input.MOUSE_MODE_CAPTURED
 func lose_focus():
  if not taking and panel==0:show(PAUSE)
 func show(k):
+ if panel==GUIDE:guide.close()
+ if k==GUIDE:
+  guide.open(fishing.species if fishing.phase==fishing.SHOW else guide.index)
  fishing.cancel()
  if k and g.surf.active:g.surf.cancel_input()
  if k and in_talk:leave_talk(false)
- if k==BAG or panel==BAG:rustle(1)
+ if k in [BAG,GUIDE] or panel in [BAG,GUIDE]:rustle(1)
  if k==MAP:
   kit.pull(1)
   rustle(0)
@@ -264,6 +273,7 @@ func drive(dt):
   gate=3.
 func tick(dt):
  fishing.tick(dt)
+ if panel==GUIDE:guide.tick(dt)
  first-=dt
  left-=dt
  remain-=dt
@@ -483,7 +493,7 @@ func transition(which,k=-1):
     if k>=3:
      g.yaw=nav.angle(fishing.buoy_point(zone-2)-nav.point)-nav.course
      g.pitch=-.12
-   say(fishing.zone_name(zone)+"   ·   G 抛竿    B 背包    Tab 返航",4.8)
+   say(fishing.zone_name(fishing.zone_at(nav.point))+"   ·   G 拿竿    N 图鉴    Tab 返航",4.8)
    g.pos=Vector2(.065,1.445)
    g.eye=1.57
    if nav.tern:stern_position()
@@ -735,6 +745,8 @@ func capture(title_photo,tower,dolphin,pair):
  await RenderingServer.frame_post_draw
  if g.leaving:return
  var img=get_viewport().get_texture().get_image()
+ develop(img,title_photo,gold,tower,dolphin,pair)
+func develop(img,title_photo,gold,tower,dolphin,pair):
  var ok=diary.take(img,title_photo,gold,tower,dolphin,pair)
  if ok and tower and diary.chapter==2:diary.choose(0)
  if ok:ok=save()
@@ -748,6 +760,7 @@ func capture(title_photo,tower,dolphin,pair):
  if pair:site.refresh()
  else:site.pin_prints()
  if g.surf.active:say("冲浪照片已放入相册",1.6)
+ if fishing.phase==fishing.SHOW:say("鱼获照片已放入相册",1.8)
  film_hold=.59
 func album_sheet(direction):
  var key="" if diary.film.is_empty() else diary.film[photo_index].file
@@ -780,24 +793,11 @@ func input(event):
   g.surf.move_camera(event)
   return
  if taking:return
- if fishing.phase:
-  if event is InputEventMouseButton and event.pressed:
-   if event.button_index==MOUSE_BUTTON_LEFT:fishing.reel()
-   elif event.button_index==MOUSE_BUTTON_RIGHT:fishing.cancel()
-   return
-  if not (event is InputEventKey and event.pressed and not event.echo):return
-  var key=event.physical_keycode if event.physical_keycode else event.keycode
-  if key==KEY_G:
-   fishing.reel()
-   return
-  if key==KEY_ESCAPE:
-   fishing.cancel()
-   return
-  if key in [KEY_Q,KEY_R]:fishing.cancel()
-  elif key not in [KEY_TAB,KEY_B,KEY_J,KEY_H,KEY_F1,KEY_M,KEY_F]:return
+ if fishing.phase and fishing.input(event):return
  if event is InputEventMouseMotion:
   if panel:
    cursor=event.position
+   if panel==GUIDE:guide.mouse(event)
    if panel==MAP:kit.hover(cursor)
    if panel==PAUSE:
     for j in hud.selectable.size():
@@ -812,6 +812,9 @@ func input(event):
   var btn=event.button_index
   var direction=1 if btn==MOUSE_BUTTON_WHEEL_DOWN else (-1 if btn==MOUSE_BUTTON_WHEEL_UP else 0)
   if panel:
+   if panel==GUIDE and btn!=MOUSE_BUTTON_RIGHT:
+    guide.mouse(event)
+    return
    if not event.pressed:return
    cursor=event.position
    if btn==MOUSE_BUTTON_RIGHT:show(0)
@@ -859,6 +862,9 @@ func input(event):
    elif k in [KEY_ENTER,KEY_SPACE,KEY_E]:hud.accept_pause()
    return
   if g.surf.active:return
+  if k==KEY_N:
+   show(0 if panel==GUIDE else GUIDE)
+   return
   if k==KEY_B:
    show(0 if panel==BAG else BAG)
    return
@@ -868,7 +874,8 @@ func input(event):
   if k==KEY_J:
    show(0 if panel==ALBUM else ALBUM)
    return
-  if panel==MAP:
+  if panel==GUIDE:guide.key(k)
+  elif panel==MAP:
    if k>=KEY_1 and k<=KEY_7:choose_stop(k-KEY_1,nav.steering)
    elif k in [KEY_SPACE,KEY_ENTER,KEY_E]:
     var index=kit.chart.hovered
@@ -890,6 +897,7 @@ func input(event):
    return
  match k:
   KEY_B:show(BAG)
+  KEY_N:show(GUIDE)
   KEY_G:fishing.cast()
   KEY_H,KEY_F1:show(HELP)
   KEY_ESCAPE:

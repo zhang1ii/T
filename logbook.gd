@@ -53,6 +53,9 @@ func _draw():
  mid=size*.5
  selectable=[]
  if v.panel==v.MAP:return
+ if v.panel==v.GUIDE:
+  v.guide.render(self)
+  return
  if v.panel==v.BAG:
   backpack()
   return
@@ -92,9 +95,9 @@ func _draw():
    elif v.moving<6. or v.nav.target>=3 or v.nav.cruise:
     text_at(Vector2(mid.x,55),"X  停船钓鱼     ·     Tab  海图",18,MILK,.5,4)
   elif v.nav.aboard_tern() and v.action!="surf":
-   text_at(Vector2(mid.x,55),"E 靠泊   ·   G 抛竿" if v.action=="dock" else "E 掌舵   ·   G 抛竿   ·   空格 领航",18,MILK,.5,4)
+   text_at(Vector2(mid.x,55),"E 靠泊   ·   G 拿竿" if v.action=="dock" else "E 掌舵   ·   G 拿竿   ·   空格 领航",18,MILK,.5,4)
   elif v.first>0. and v.g.pos.y>=-2.154 and v.remain<=0.:
-   text_at(Vector2(mid.x,size.y-61),"G  抛竿     ·     B  背包     ·     Tab  寻找钓场和浪区",19,MILK,.5,5)
+   text_at(Vector2(mid.x,size.y-61),"G  拿竿     ·     N  图鉴     ·     B  背包     ·     Tab  寻找钓场和浪区",19,MILK,.5,5)
   if v.action!="" and v.visible_hint:focus()
  if v.remain>0.:
   text_at(Vector2(mid.x,size.y-60),v.moment,19,Color(MILK,clampf(v.remain*2.7,.0,1.)),.5,5)
@@ -199,7 +202,7 @@ func pause_menu():
  var origin=Vector2(105,mid.y-(324 if helping else 157))
  text_at(origin,("海上冲浪" if v.g.surf.active else "驾驶与步行") if helping else "漂流小镇",41,MILK,.0,3)
  if helping:
-  var list=[["W A S D","步行  /  驾驶"],["E","交互  /  掌舵  /  靠泊"],["Tab","海图，点选航点"],["空格","领航  /  坐下或起身"],["Shift     X","加速  /  离舵"],["G    B","甲板抛竿、提竿  /  背包"],["4    5","琥珀流  /  白帆礁"],["Q    左键","相机  /  快门"],["滚轮     右键","变焦  /  望远"],["J    A D","相册  /  翻页"],["T  L  Z","日落 / 灯光 / 跟船远近"],["C    V","蹲下  /  稳定视角"],["I     P","远岛  /  定格"],["M    F","静音  /  全屏"],["R    F2","回到甲板  /  隐藏界面"]]
+  var list=[["W A S D","步行  /  驾驶"],["E","交互  /  掌舵  /  靠泊"],["Tab","海图，点选航点"],["空格","领航  /  坐下或起身"],["Shift     X","加速  /  离舵"],["G    B    N","甲板钓鱼  /  背包  /  海洋图鉴"],["4    5","琥珀流  /  白帆礁"],["Q    左键","相机  /  快门"],["滚轮     右键","变焦  /  望远"],["J    A D","相册  /  翻页"],["T  L  Z","日落 / 灯光 / 跟船远近"],["C    V","蹲下  /  稳定视角"],["I     P","远岛  /  定格"],["M    F","静音  /  全屏"],["R    F2","回到甲板  /  隐藏界面"]]
   if v.g.surf.active:
    list=[["W","按住划水，站稳后加速出管"],["A    D","向左下切  /  向右沿浪壁爬升"],["S","减速，让卷起的浪追上来"],["松开转向","顺势滑行，贴浪后按 A 回切"],["空格","起跳，落板前松开方向更稳"],["右键拖动","环顾四周，松开回正"],["P    Q","定格  /  拍下冲浪照"],["滚轮","定格时拉近或拉远镜头"],["T    V","切换日落  /  稳定视角"],["R","回到船上"],["M    F","静音  /  全屏"],["F2","隐藏提示"]]
   else:list.append(["6    7","南湾长浪  /  外海巨浪，停船看向长板按 E"])
@@ -229,27 +232,76 @@ func accept_pause():
 
 func fishing_prompt():
  var f=v.fishing
- var hooked=f.phase==f.BITE
- var p=Vector2(mid.x,size.y-112)
- var col=GOLD if hooked else MILK
- draw_texture_rect(fade,Rect2(0,size.y-228,size.x,228),false)
- var t="咬钩了！   G  提竿" if hooked else "等浮漂下沉，再按 G 提竿"
- text_at(p,t,26,col,.5,4)
- text_at(p+Vector2(0,55),f.zone_name(f.zone)+"    /    Esc 收线",18,MILK,.5,3)
- if hooked:
-  var left=1.-(f.age-f.delay)/f.WINDOW
-  draw_line(p+Vector2(-125,29),p+Vector2(125,29),SHADOW,5.)
-  draw_line(p+Vector2(-125,29),p+Vector2(-125+250*left,29),GOLD,4.)
-  var at=v.g.camera.unproject_position(f.bobber.position)
-  ring(at,26.+3.*sin(f.age*15.),GOLD)
+ var p=Vector2(mid.x,size.y-112.)
+ var ink=MILK
+ var title=""
+ var note=f.zone_name(f.zone)+"     ·     右键 / Esc 收竿"
+ var meter=-1.
+ draw_texture_rect(fade,Rect2(0,size.y-238,size.x,238),false)
+ match f.phase:
+  f.AIM:
+   ink=MINT if f.clear else Color("ffac79")
+   title="松开抛竿" if f.charging else "鼠标瞄准，按住左键或 G 蓄力"
+   if not f.clear:title="前方有遮挡，转向开阔水面"
+   if f.message_time>0.:title=f.message
+   title+="   %.1f m"%f.range_m
+   if f.clear and f.school.near(f.landing):title+="   ·   鱼群附近"
+   note="X 换饵  %s      Z 换竿  %s      "%[f.BAITS[f.bait],f.RODS[f.rod_type]]+note
+   meter=f.charge
+   var at=v.g.camera.unproject_position(f.rig.target.position)
+   ring(at,13.+f.charge*5.,ink)
+  f.FLIGHT:title="抛向"+f.zone_name(f.zone)+"    %.1f m"%f.range_m
+  f.WAITING:
+   title="鱼群就在附近" if f.near_school else "等浮漂沉下去"
+   if f.delay-f.age<1.29:title="有鱼在试探了…"
+   if f.message_time>0.:title=f.message
+  f.BITE:
+   title="咬钩了！   按住左键或 G 提竿"
+   ink=GOLD
+   meter=1.-f.age/f.window
+   ring(v.g.camera.unproject_position(f.rig.bobber.position),26.+3.*sin(f.age*15.),ink)
+  f.FIGHT:
+   var fight=f.fight
+   title="按住左键或 G 收线"
+   ink=MINT
+   if fight.slip>0.:
+    title="线轮在打滑，稍微松一松"
+    ink=Color("ffac79")
+   elif fight.power>=.31 and (fight.surging or fight.warning):
+    title="它要冲了，松开放线" if f.held else "先让它游一会儿"
+    ink=GOLD
+   elif f.held:title="稳住，继续收线"
+   meter=fight.tension
+   if meter>.78:ink=Color("ffac79")
+   note="鱼线张力    ·    还有 %.1f m    ·    Esc 收竿"%fight.left
+  f.LIFT:title="上来了！"
+  f.SHOW:
+   var row=f.result
+   var flags=PackedStringArray([row.rarity,row.place,"第 %d 尾"%f.count(f.species)])
+   if row.first:flags.append("初次发现")
+   if row.length_record:flags.append("新长度纪录")
+   if row.weight_record:flags.append("新重量纪录")
+   if f.Book.trophy(row):flags.append("特大个体")
+   text_at(Vector2(mid.x,63),row.name,36,MILK,.5,6)
+   text_at(Vector2(mid.x,109),"   ·   ".join(flags),21,GOLD,.5,5)
+   title=f.Book.size_text(row)
+   note="鼠标转动    ·    Q / 左键拍照    ·    G 再来一竿    ·    N 图鉴    ·    Esc 收起"
+   if v.remain>0.:note=v.moment
+ text_at(p,title,26,ink,.5,5)
+ if meter>=.0:
+  var start=p+Vector2(-140,29)
+  draw_line(start,start+Vector2(280,0),SHADOW,7.)
+  draw_line(start,start+Vector2(280.*clampf(meter,.0,1.),0),ink,4.)
+ text_at(p+Vector2(0,55),note,18,MILK,.5,4)
+ if v.flash>.0:draw_rect(Rect2(Vector2.ZERO,size),Color(.018,.021,.022,sin(v.flash*PI)*.92))
 
 func backpack():
  var f=v.fishing
  var ink=Color("213a42")
  var green=Color("3c7168")
  var red=Color("ad4737")
- var corner=mid-Vector2(384,274)
- var sheet=Rect2(corner,Vector2(768,548))
+ var corner=mid-Vector2(435,318)
+ var sheet=Rect2(corner,Vector2(870,636))
  draw_rect(Rect2(Vector2.ZERO,size),Color("071c247e"))
  draw_rect(Rect2(corner+Vector2(7,10),sheet.size),SHADOW)
  draw_rect(sheet,Color("f6ecd2"))
@@ -258,38 +310,23 @@ func backpack():
  text_at(corner+Vector2(48,61),"背包  /  鱼获",32,ink)
  var total=0
  for i in f.KEYS.size():total+=f.count(i)
- text_at(corner+Vector2(717,63),"%d / %d 种     ·     共 %d 尾"%[f.collected(),f.KEYS.size(),total],20,green,1.)
- draw_line(corner+Vector2(47,98),corner+Vector2(721,98),green,1.4)
- var colors=["688990","2a9783","4784af","36516b","ce812c","a76359"]
+ text_at(corner+Vector2(822,63),"%d / %d 种     ·     共 %d 尾"%[f.collected(),f.KEYS.size(),total],20,green,1.)
+ draw_line(corner+Vector2(47,98),corner+Vector2(822,98),green,1.4)
  for i in f.KEYS.size():
-  var row=corner+Vector2(48+(i%2)*347,154+floori(i/2.)*93)
+  var row=corner+Vector2(48+(i%2)*404,133+floori(i/2.)*61)
   var qty=f.count(i)
-  var known=qty>0
-  var col=Color(colors[i]) if known else Color("bfbca7")
-  var p=row+Vector2(36,0)
-  var depth=[10,16,10,14,12,19][i]
-  var shape=[Vector2(-21,0),Vector2(-35,-12),Vector2(-32,0),Vector2(-35,12),Vector2(-21,2),Vector2(-6,depth),Vector2(12,depth*.77),Vector2(28,0),Vector2(17,-depth*.77),Vector2(2,-depth),Vector2(-9,-depth*1.5),Vector2(-7,-depth)]
-  for j in shape.size():shape[j]+=p
-  draw_colored_polygon(shape,col)
-  draw_circle(p+Vector2(15,-2),2.,Color("f6ecd2"))
-  if known:
-   for j in (i%3)+1:
-    var off=Vector2(-6+j*6,0)
-    draw_line(p+off+Vector2(3,-depth*.5),p+off+Vector2(-1,depth*.5),Color("f6ecd29a"),2.,true)
-  text_at(row+Vector2(85,-12),f.NAMES[i] if known else "未发现",23,ink if known else green)
-  text_at(row+Vector2(85,18),f.zone_name(floori(i/2.) if i<4 else i-2),17,green)
-  text_at(row+Vector2(306,0),"× %d"%qty if known else "—",22,red if known else green,1.)
-  draw_line(row+Vector2(0,44),row+Vector2(323,44),Color("4972664d"),1.)
- var goal="在近岸抛竿，收集两种小鱼。"
- if f.count(0) and f.count(1):goal="驶出近海，找找蓝翼飞鱼和条纹鲣。"
- if f.count(2) and f.count(3):
-  if not f.count(4):goal="去琥珀流的橙色浮标旁，寻找金背鰤。"
-  elif not f.count(5):goal="去白帆礁的青色浮标旁，寻找白帆蝶鱼。"
-  elif f.collected()==6:goal="六种鱼都见过了。带着这页海的颜色回家吧。"
-  else:goal="回到近岸，补齐小鱼的记录。"
- text_at(corner+Vector2(48,431),f.zone_name(v.nav.fishing_zone())+"   /   "+goal,21,ink)
- text_at(corner+Vector2(48,488),"Tab 海图    ·    4 / 5 钓场    ·    X 停船    ·    G 抛竿",18,green)
- text_at(corner+Vector2(720,488),"B  收起",18,red,1.)
+  text_at(row,"%02d"%(i+1),16,green)
+  text_at(row+Vector2(36,0),f.NAMES[i] if qty else "未发现",21,ink if qty else green)
+  text_at(row+Vector2(177,0),f.Book.HABITATS[i],16,green)
+  text_at(row+Vector2(366,0),"× %d"%qty if qty else "—",19,red if qty else green,1.)
+  draw_line(row+Vector2(0,29),row+Vector2(366,29),Color("4972664d"),1.)
+ var line="当前水域   "+f.zone_name(f.zone_at(v.nav.point))
+ if not v.diary.book.entries.is_empty():
+  var latest=v.diary.book.entries.back()
+  line+="      /      上一尾   "+latest.name+"   "+f.Book.size_text(latest)
+ text_at(corner+Vector2(48,514),line,20,ink)
+ text_at(corner+Vector2(48,572),"N 海洋图鉴    ·    Tab 海图    ·    4 / 5 钓场    ·    X 停船    ·    G 拿竿",18,green)
+ text_at(corner+Vector2(822,572),"B  收起",18,red,1.)
 
 func surfing(s):
  var r=s.run

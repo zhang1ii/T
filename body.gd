@@ -201,7 +201,8 @@ func arm(i,s,leg,crouch,swivel,pelvis,knee):
  var shoulder=jacket.transform*Vector3(s*.191,.377,-.119 if g.nav.steering else -.03)
  var pole=Vector3(s*.58,-.67,.67)
  var hand=leg.Loose
- var angling=s>0. and g.voyage.fishing.phase!=0
+ var fishing=g.voyage.fishing
+ var angling=s>0. and fishing.phase!=0
  var gripping=g.nav.steering or angling
  leg.Loose.visible=not gripping
  leg.Fist.visible=gripping
@@ -215,7 +216,7 @@ func arm(i,s,leg,crouch,swivel,pelvis,knee):
  var reading=g.voyage.kit.lift>.129
  if angling:
   hand=leg.Fist
-  var grip=to_local(g.camera.to_global(Vector3(.24,-.36,-.39)))
+  var grip=to_local(g.camera.to_global(fishing.rig.grip))
   hand.transform=Transform3D(Basis.from_euler(Vector3(-.2,.0,-.12)),grip)
   target=grip+Vector3(.018,-.015,.087)
  elif gripping:
@@ -249,7 +250,7 @@ func arm(i,s,leg,crouch,swivel,pelvis,knee):
  span(leg.Upper,shoulder,elbow,.288,s)
  span(leg.Fore,elbow,target,.268,s,Vector3.DOWN if g.sitting else Vector3.BACK)
  if i==0:leg.Watch.transform=leg.Fore.transform
- if reading:
+ if reading or fishing.phase==fishing.SHOW or (fishing.phase==fishing.LIFT and fishing.age>fishing.LIFT_TIME*.69):
   hand.visible=false
   leg.Fore.visible=false
   leg.Upper.visible=false
