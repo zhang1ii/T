@@ -11,6 +11,7 @@ var chapter=0
 var farewell=0
 var visited=0
 var bag={}
+var book=preload("res://fish_book.gd").new()
 var meals=0
 var coffees=0
 var first_day=true
@@ -68,6 +69,7 @@ func read(path)->bool:
  if stored is Dictionary:
   for key in stored:
    if valid_number(stored[key],1,100000000):bag[key]=int(stored[key])
+ book.restore(d.get("catches",[]),bag)
  film=photos
  chapter=int(d.chapter)
  place=int(d.place)
@@ -92,7 +94,7 @@ func persist():
  if read_only:return true
  if not ok:return false
  var path=base+"voyage.json"
- var out={"tern":tern,"bag":bag,"v":1,"chapter":chapter,"place":place,"visited":visited,"target":target,"visits":visits,"meal":meals,"coffee":coffees,"film":film,"gift":gift,"choice":choice,"sunset":sunset,"species":species,"serial":serial,"notes":actor_notes,"family":family}
+ var out={"tern":tern,"bag":bag,"catches":book.entries,"v":1,"chapter":chapter,"place":place,"visited":visited,"target":target,"visits":visits,"meal":meals,"coffee":coffees,"film":film,"gift":gift,"choice":choice,"sunset":sunset,"species":species,"serial":serial,"notes":actor_notes,"family":family}
  var fh=FileAccess.open(path+".next",FileAccess.WRITE)
  if fh==null:
   ok=false
