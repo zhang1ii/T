@@ -3,6 +3,7 @@ extends SceneTree
 # godot --resolution 1600x900 --script 开发工具/sea_benchmark.gd -- sandbox shots /absolute/output
 # godot --resolution 1600x900 --script 开发工具/sea_benchmark.gd -- sandbox frames /absolute/output
 # godot --resolution 1600x900 --script 开发工具/sea_benchmark.gd -- sandbox focus /absolute/output
+# godot --resolution 1600x900 --script 开发工具/sea_benchmark.gd -- sandbox harbor /absolute/output
 # Focus measures only mana and tern, keeping the frames.json schema and frame settings.
 # For uncapped diagnostics add --disable-vsync --max-fps 0 before --script and use a new folder.
 
@@ -11,6 +12,7 @@ const STEP := 1.0 / 60.0
 const WARMUP := 90
 const SAMPLES := 300
 const CASES := ["spawn", "mana", "open", "far", "outer", "tern", "surf"]
+const HARBOR_CASES := ["mana_pan", "mana_dusk"]
 const FOCUS_CASES := ["mana", "tern"]
 const DISTANT := Vector2(12288., -4096.)
 var g
@@ -25,8 +27,8 @@ func _initialize() -> void:
 
 func run() -> void:
  var args := OS.get_cmdline_user_args()
- if args.size()!=3 or args[0]!="sandbox" or args[1] not in ["frames","shots","focus"] or not args[2].is_absolute_path():
-  push_error("Expected -- sandbox shots|frames|focus /absolute/output")
+ if args.size()!=3 or args[0]!="sandbox" or args[1] not in ["frames","shots","focus","harbor"] or not args[2].is_absolute_path():
+  push_error("Expected -- sandbox shots|frames|focus|harbor /absolute/output")
   quit(2)
   return
  if DisplayServer.get_name()=="headless" or RenderingServer.get_current_rendering_method()!="forward_plus":
@@ -35,7 +37,8 @@ func run() -> void:
   return
  output=args[2]
  var cases: Array = FOCUS_CASES if args[1]=="focus" else CASES
- mode="frames" if args[1]=="focus" else args[1]
+ if args[1]=="harbor":cases=HARBOR_CASES
+ mode="shots" if args[1]=="shots" else "frames"
  if DirAccess.make_dir_recursive_absolute(output)!=OK:
   push_error("Cannot create "+output)
   quit(2)
@@ -211,6 +214,10 @@ func measure(id:String) -> void:
  match id:
   "spawn":place(Vector2.ZERO,3.7)
   "mana":place(nav.BERTH[0],6.7,false,true)
+  "mana_pan","mana_dusk":
+   place(nav.BERTH[0],6.7,false,true)
+   g.yaw=0.
+   if id=="mana_dusk":g.voyage.sunset()
   "open","far":
    place(DISTANT if id=="far" else Vector2(944.,521.),13.2)
    sail(Vector2.UP)
@@ -238,6 +245,9 @@ func measure(id:String) -> void:
  var started:=Time.get_ticks_usec()
  var previous:=started
  for i in SAMPLES:
+  # A continuous look left and right from the moored raft. Cross sector
+  # boundaries at normal speed without modifying the hull or the lens.
+  if id=="mana_pan":g.yaw=deg_to_rad(72.)*sin(TAU*float(i+1)/SAMPLES)
   g._process(STEP)
   await RenderingServer.frame_post_draw
   var now:=Time.get_ticks_usec()

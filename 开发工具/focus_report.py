@@ -3,6 +3,7 @@
 python3 focus_report.py 输出目录 --source 数据目录 --old 原版提交 --new 改版提交
 数据目录下 test/{a1,b1,b2,a2,b3,a3,a4,b4}/frames.json 来自 sandbox focus。
 可选 test/{u1,v1}/frames.json 为关闭同步的一轮补测。
+可选 test/{harbor_before,harbor_after}/frames.json 来自 sandbox harbor。
 可选 shots/{before,after}/ 提供 shots.json 与 PNG，比较截图需安装 Pillow。
 """
 import argparse
@@ -15,6 +16,7 @@ import shutil
 
 HERE = Path(__file__).resolve().parent
 CASES = {"mana": "玛纳码头", "tern": "燕鸥号穿浪"}
+HARBOR = {"mana_pan": "码头左右环视", "mana_dusk": "黄昏正视码头"}
 VIEWS = {
     "spawn": "出生点", "mana": "玛纳码头", "beach": "沙滩浅水", "reef": "珊瑚礁",
     "nearshore": "普通近海", "open": "开放海域", "raft": "木筏近景", "far": "远洋 12 公里",
@@ -23,6 +25,7 @@ VIEWS = {
 }
 MAIN = "a1 b1 b2 a2 b3 a3 a4 b4".split()
 FREE = ["u1", "v1"]
+EXTRA = ["harbor_before", "harbor_after"]
 DRAW = ["draw_calls", "primitives", "objects"]
 CAMERA = ["eye", "direction", "fov", "time_s", "dusk"]
 STATE = CAMERA + ["boat", "course_rad", "speed_m_s", "moored", "reflection", "tern"]
@@ -70,12 +73,12 @@ def distribution(records):
     return result
 
 
-def timings(root, out, labels, vsync):
+def timings(root, out, labels, vsync, cases=CASES, filename="frames.csv"):
     raw = {}
     for tag in labels:
         src = root / "test" / tag / "frames.json"
         data = read(src, "frames")
-        check(set(data["results"]) == set(CASES), f"{tag} 不是双场景测试")
+        check(set(data["results"]) == set(cases), f"{tag} 场景与测试组不符")
         settings = data["settings"]
         check(settings["vsync"] == vsync, f"{tag} 垂直同步设置与分组不符")
         check(settings["samples"] == 300 and settings["warmup"] == 90 and settings["sandbox"],
@@ -90,7 +93,8 @@ def timings(root, out, labels, vsync):
         diffs = changed(data["settings"], reference["settings"])
         if diffs:
             result["settings_differences"][tag] = diffs
-    for scene in CASES:
+    before_tags = {labels[0]} if len(labels) == 2 else {tag for tag in labels if tag.startswith("a")}
+    for scene in cases:
         runs, differences, draw_changes = {}, {}, {}
         baseline = reference["results"][scene]
         for tag, record in raw.items():
@@ -108,21 +112,20 @@ def timings(root, out, labels, vsync):
                 if delta:
                     differences.setdefault(tag, {})[phase] = delta
         groups = {}
-        for name, prefix in zip(("before", "after"), labels[:2]):
-            items = [d["results"][scene] for tag, d in raw.items() if tag.startswith(prefix[0])]
+        for name in ("before", "after"):
+            items = [d["results"][scene] for tag, d in raw.items() if (tag in before_tags) == (name == "before")]
             groups[name] = distribution(items)
         result["scenes"][scene] = {
             **groups, "runs": runs, "state_differences": differences, "draw_differences": draw_changes,
             "delta_ms": groups["after"]["mean_ms"] - groups["before"]["mean_ms"],
             "delta_fps_pct": 100 * (groups["after"]["fps"] / groups["before"]["fps"] - 1),
         }
-    filename = "frames.csv" if vsync else "frames_uncapped.csv"
     with (out / filename).open("w", encoding="utf-8", newline="") as stream:
         rows = csv.writer(stream, lineterminator="\n")
         rows.writerow(["run", "version", "scene", "frame", "frame_us"])
         for tag, data in raw.items():
-            version = "before" if tag[0] == labels[0][0] else "after"
-            for scene in CASES:
+            version = "before" if tag in before_tags else "after"
+            for scene in cases:
                 for index, us in enumerate(data["results"][scene]["frame_us"], 1):
                     rows.writerow([tag, version, scene, index, us])
     result["csv"] = filename
@@ -179,14 +182,14 @@ def table(head, body):
             "</tbody></table></div>")
 
 
-def render_times(data, title):
+def render_times(data, title, cases=CASES):
     s = data["settings"]
     info = f"{s['gpu']} · {s['driver']} · Godot {s['godot']} · {s['window_px'][0]} × {s['window_px'][1]} · 3D 缩放 {s['scale_3d']:.0%}"
     html = f"<section><h2>{title}</h2><p>{escape(info)} · 每轮先预热 {s['warmup']} 帧，再采样 {s['samples']} 帧。</p>"
     issues = data["settings_differences"]
     html += f"<strong>设备或画质设置有差异，请分别解读 {escape(str(issues))}</strong>" if issues else "<p>各轮设备、画质和采样设置一致。</p>"
     total, runs, deltas = [], [], []
-    for scene, name in CASES.items():
+    for scene, name in cases.items():
         d = data["scenes"][scene]
         changed_states = d["state_differences"]
         html += (f"<strong>{name} 起止状态有差异 {escape(str(changed_states))}</strong>"
@@ -260,7 +263,9 @@ def build(args):
     out.mkdir(parents=True, exist_ok=True)
     result = {"before": args.old, "after": args.new, "synced": timings(root, out, MAIN, 1)}
     if all((root / "test" / key / "frames.json").is_file() for key in FREE):
-        result["uncapped"] = timings(root, out, FREE, 0)
+        result["uncapped"] = timings(root, out, FREE, 0, filename="frames_uncapped.csv")
+    if all((root / "test" / key / "frames.json").is_file() for key in EXTRA):
+        result["harbor"] = timings(root, out, EXTRA, 1, HARBOR, "frames_harbor.csv")
     result["screenshots"] = compare(root, after, out)
     html = PAGE + f"""<p>原版 {escape(args.old)}（A）与改版 {escape(args.new)}（B）按 A1、B1、B2、A2、B3、A3、A4、B4 交错采样。</p>
     <a href="summary.json">统计数据 ↗</a><a href="#shots">昼暮对照 ↓</a>
@@ -269,6 +274,8 @@ def build(args):
     if (out / "boats" / "index.html").is_file():
         html += '<a href="boats/index.html">两船受浪对照 ↗</a>'
     html += render_times(result["synced"], "开启垂直同步 · 四轮合计")
+    if "harbor" in result:
+        html += render_times(result["harbor"], "码头补测 · 白天左右各转 72°，黄昏正视各一轮", HARBOR)
     if "uncapped" in result:
         html += render_times(result["uncapped"], "关闭垂直同步 · 单轮补充（U1 原版，V1 改版）")
     html += '<div id="shots">' + render_shots(result["screenshots"]) + '</div></main></html>'
