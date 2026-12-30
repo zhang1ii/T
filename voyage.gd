@@ -176,6 +176,7 @@ func quiet(on):
   g.planks.stop()
   g.pod.hush()
   fishing.rig.hush()
+ g.soundscape.sync()
 func save():
  if not diary.journal(nav,g.evening):
   say("本次无法保存进度",5.)
@@ -223,6 +224,7 @@ func show(k):
  pause_over=0
  first=0.
  control_mouse()
+ g.soundscape.sync()
 func frozen():
  return panel!=0 or g.changing_seat
 func eye_height():
@@ -288,8 +290,6 @@ func tick(dt):
  else:moving=0.
  var mix_amount=clampf(absf(nav.speed)/8.4,0.,1.)
  rev=move_toward(rev,mix_amount,dt*1.83)
- motor.volume_db=linear_to_db(maxf(.0001,.165*rev))
- motor.pitch_scale=.871+.336*rev
  var previous_action=action
  if not g.changing_seat:find_action()
  if action!=previous_action:action_time=.0
@@ -848,6 +848,9 @@ func input(event):
   return
  if k==KEY_M:
   quiet(not g.muted)
+  return
+ if k==KEY_Y and not panel and not in_talk and not g.changing_seat:
+  g.weather.cycle()
   return
  if panel:
   if k==KEY_ESCAPE:

@@ -1,6 +1,9 @@
 shader_type spatial;
 render_mode unshaded, cull_disabled, fog_disabled;
 #include "res://light.gdshaderinc"
+#include "res://weather_sky.gdshaderinc"
+#include "res://weather_ripples.gdshaderinc"
+uniform vec4 climate=vec4(0.); // cloud, rain, storm, lightning
 uniform sampler2D detail : repeat_enable,filter_linear_mipmap_anisotropic;
 uniform sampler2D focus_map:repeat_enable,filter_linear_mipmap_anisotropic;
 uniform sampler2D lather : repeat_enable,filter_linear_mipmap_anisotropic;
@@ -16,7 +19,9 @@ instance uniform vec3 reef_morph=vec3(0.); // coarser cell counts and approach w
 uniform bool surfing=false;
 uniform vec2 surf_state; // height above the water, rail wake strength
 uniform vec2 board_bow;
-uniform vec4 board_trail[14];
+uniform vec4 board_trail[14]; // chart xz, signed rail pressure, foam
+uniform bool hand_wet=false;
+uniform vec4 hand_trail[6]; // chart xz, age, fingertip contact
 #include "res://surf_wave.gdshaderinc"
 uniform vec2 bow=vec2(0.,-1.);
 uniform vec2 launch;
@@ -191,17 +196,49 @@ void fragment(){
   wake+=.78*surf_state.y*smoothstep(-.22,.73,board.y)*(1.-smoothstep(.94,3.9,board.y))*(1.-smoothstep(.03,.49,fan));
   float froth=0.;
   for(int i=1;i<14;i++){
+   // A takeoff breaks the track instead of painting foam under a jump.
+   if(min(board_trail[i].w,board_trail[i-1].w)<=.0)continue;
    vec2 seg=board_trail[i-1].xy-board_trail[i].xy;
    vec2 off=xz-board_trail[i].xy;
    float u=clamp(dot(off,seg)/max(.0001,dot(seg,seg)),0.,1.);
    float age=(float(i)-u)/14.;
    float width=.24+age*.91;
-   float rail=length(off-u*seg);
+   vec2 lateral=off-u*seg;
+   float pressure=mix(board_trail[i].z,board_trail[i-1].z,u);
+   vec2 normal=vec2(-seg.y,seg.x)*inversesqrt(.0001+dot(seg,seg));
+   float rail=length(lateral-normal*(pressure*width*.64));
    float intensity=mix(board_trail[i].w,board_trail[i-1].w,u);
    float streak=(1.-smoothstep(width*.38,width*1.56,rail))*(.67+.48*smoothstep(.07,.36,rail/width));
    froth=max(froth,intensity*streak*(1.-age)*.95);
   }
   wake+=froth;
+  // The thin pair of diverging ridges follows the moving water sheet.
+  // Its roots are sampled at the fingertip, independent of board yaw.
+  if(hand_wet && dot(board,board)<36.){
+   // Use only the closest span. Drawing every end cap would leave
+   // crossbars at each sample instead of two continuous ripples.
+   float nearest=1.;
+   vec2 mark=vec2(.0);
+   for(int i=1;i<6;i++){
+    vec4 tip=hand_trail[i-1];
+    vec4 tail=hand_trail[i];
+    if(min(tip.w,tail.w)<=.0)continue;
+    vec2 seg=tip.xy-tail.xy;
+    vec2 delta=xz-tail.xy;
+    float u=clamp(dot(delta,seg)/max(.0001,dot(seg,seg)),.0,1.);
+    vec2 offset=delta-seg*u;
+    float dist2=dot(offset,offset);
+    if(dist2<nearest){
+     nearest=dist2;
+     mark=mix(tail.zw,tip.zw,u);
+    }
+   }
+   float radius=sqrt(nearest)+.021*c.x+.012*a.y;
+   float width=.014+mark.x*.76;
+   float ridge=1.-smoothstep(.004,.037+.08*mark.x,abs(radius-width));
+   float trace=mark.y*(1.-smoothstep(.021,.215,mark.x))*ridge;
+   wake+=trace*(1.11+.26*b.x+.19*c.y);
+  }
  }
  for(int j=0;j<3;j++){
   vec2 q=xz-pier[j];
@@ -265,8 +302,15 @@ void fragment(){
  float agitation=1.+close*.39;
  vec4 gust=texture(lather,p*.023-vec2(.016,.006)*t);
  float wind=.69+.56*gust.b;
+ wind*=1.+.25*climate.y+.23*climate.z;
  vec2 micro=wind*(a*.174+b*.108+c*.053+d*.209)*agitation;
  micro+=min(1.6,wake)*(a+b)*.41;
+ float drop_glint=0.;
+ if(climate.y>.001 && r<14. && break_index<0){
+  vec3 hit=rain_ripples(xz,wave_time,r,climate.y);
+  micro+=hit.xy;
+  drop_glint=hit.z;
+ }
  vec3 n=normalize(swell+vec3(micro.x,0.,micro.y));
  if(break_index>=0){
   vec2 flow=vec2(breaker.x*.087,breaker.y*.21);
@@ -282,6 +326,7 @@ void fragment(){
  vec3 ref=reflect(-v,n);
  ref.y=max(.017,abs(ref.y)*.93);
  vec3 env=ambient_dome(normalize(ref),clamp(2.+log2(r)*.38,1.,6.));
+ if(climate.x>0.)env=overcast_dome(env,ref.y,dusk,climate);
  if(land){
   vec3 o=normalize(vec3(137.,17.,-211.)-world_p);
   float nearhill=(1.-smoothstep(.056,.196,length((ref.xz-o.xz))))*(1.-smoothstep(.015,.132,ref.y));
@@ -338,6 +383,13 @@ void fragment(){
  water*=mix(.48+.52*shadow,.79+.21*shadow,dusk);
  env*=mix(.14,1.,smoothstep(-.05,.44,boundary(along(xz-hull+ref.xz*1.1,bow),footprint)));
  vec3 col=mix(water,env,fres);
+ if(climate.x>0.){
+  vec3 shade=vec3(.54,.68,.75)-vec3(.22,.235,.18)*climate.z;
+  col*=mix(vec3(1.),shade,climate.x);
+  col+=vec3(.16,.24,.37)*climate.w*(.35+.65*fres);
+  col+=vec3(.068,.095,.12)*drop_glint;
+  if(climate.w>.001)col+=climate.w*reflected_bolt(xz,ref,fres);
+ }
  // Narrow facet glints and a filtered glitter path at grazing angles
  vec3 h=normalize(sun+v);
  float nh=max(dot(n,h),.0);
@@ -348,6 +400,7 @@ void fragment(){
  float f0=.022+.978*pow5f(1.-clamp(dot(sun,h),0.,1.));
  vec3 radiance=mix(vec3(5.5,5.25,4.89),vec3(2.5,1.32,.56),dusk);
  vec3 glint=radiance*min(10.,f0*spec/(4.*max(nv,.09)))*shadow*smoothstep(.0,.125,facing)*(1.-.756*dock_glint);
+ glint*=(1.-.94*climate.x)*(1.-.99*climate.y);
  col+=glint;
  vec4 f1=texture(lather,p*.39+vec2(.015,-.034)*t);
  vec4 f2=texture(lather,p*1.74+micro*.105-vec2(.046,.036)*t);
@@ -356,6 +409,7 @@ void fragment(){
  contact+=exp(-abs(edge-.22-f1.g*.17)*7.4)*smoothstep(.42,.91,f1.b)*.58;
  contact+=.914*(wake-trail);
  float whitecaps=smoothstep(.238,.51,peaks)*.62;
+ whitecaps+=smoothstep(.115,.32,peaks)*offshore*(.082*climate.y+.145*climate.z);
  float spent=water_zone.y*(1.-smoothstep(.02,.76,plunge.y));
  float lace_noise=smoothstep(.31,.76,f1.b*.63+f2.r*.46+gust.g*.18-.1);
  contact+=spent*(.18+.94*lace_noise)*(.39+.84*gust.r);
@@ -407,6 +461,11 @@ void fragment(){
   }
   float haze=1.-exp(-r*.00131);
  vec3 mist=ambient_dome(normalize(vec3(-v.x,.028,-v.z)),5.);
+ if(climate.x>0.){
+  haze=1.-exp(-r*(.00131+.00072*climate.x+.0033*climate.y+.0042*climate.z));
+  mist=mix(mist,cloud_haze(dusk,climate)/.59,climate.x);
+  col*=1.-.19*climate.x-.12*climate.z;
+ }
  col=mix(col,.59*mist,haze*.96);
  ALBEDO=max(col,vec3(0.));
 }

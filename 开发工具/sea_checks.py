@@ -25,11 +25,12 @@ ADDED = {
     name: name.upper().replace("_", " ") + " "
     for name in ("ocean_swell", "ocean_grid", "ocean_fold", "ocean_lod", "ocean_fields",
                  "drift_navigation", "ocean_routes", "boat_motion", "boat_impact", "boat_wake", "boat_epoch",
-                 "boat_camera", "boat_sight", "boat_scene", "boat_restore", "port_reflection")
+                 "boat_camera", "boat_sight", "boat_scene", "boat_restore", "port_reflection", "surf_tricks", "surf_pose",
+                 "surf_effects", "weather_system", "weather_fx", "ocean_audio")
 }
 FIXED = {"fishing", "story", "tern", "beach", "surf", "surf_port", "surf_rig", "boat_scene", "boat_restore"}
 GRAPHICS = {k: BASE[k] for k in ("story", "tern", "surf", "surf_port")}
-BENCH_SHOTS = {"ocean_gust": 3, "boat_occlusion": 30}
+BENCH_SHOTS = {"ocean_gust": 3, "boat_occlusion": 30, "weather_views": 28, "surf_tricks_views": 24}
 GRAPHICS.update(boat_scene=ADDED["boat_scene"], ocean_gpu="OCEAN GPU ", seat="seat 4 ", sun="image sea72 ",
                 fishing_views="FISHING VIEWS ")
 GRAPHICS.update({key: f"SEA shots {count} cases, 0 failures" for key, count in BENCH_SHOTS.items()})
@@ -57,7 +58,7 @@ def run_case(executable, name, marker, root, graphics, env):
         argv += ["shots", str(folder)]
     elif name == "checks":
         argv += ["checks"]
-    elif name in {"tern", "cue"} or (graphics and name != "ocean_gpu"):
+    elif name in {"tern", "cue", "ocean_audio"} or (graphics and name != "ocean_gpu"):
         argv.append(str(folder))
     started = time.monotonic()
     with log.open("wb") as f:

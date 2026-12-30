@@ -31,6 +31,9 @@ var paddling=0.
 var stroke=0.
 var leash=ImmediateMesh.new()
 var frame_origin=Vector3.ZERO
+var arm_rotations:Dictionary[int,Quaternion]={}
+var clasp:=0.
+var finger_curl:Dictionary[int,float]={}
 
 func setup(host):
  g=host
@@ -62,9 +65,13 @@ func setup(host):
   if name_ in ["Clavicle","UpperArm"]:rate=18.
   elif name_ in ["Forearm","Wrist"]:rate=15.
   elif name_ in ["Hand","Thumb","Index","Middle","Ring","Little"]:rate=12.
+  if skeleton.get_bone_name(i) in [&"UpperArm_R",&"Forearm_R",&"Wrist_R",&"Hand_R"]:
+   arm_rotations[i]=skeleton.get_bone_pose_rotation(i)
   lag.append(rate)
   target.append(Quaternion.IDENTITY)
   smoothed.append(Quaternion.IDENTITY)
+ finger_curl={joints.Index_R:.78,joints.Middle_R:.78,joints.Ring_R:.72,
+  joints.Little_R:.62,joints.Thumb_R:.895}
  for suffix in ["_L","_R"]:
   var upper=skeleton.find_bone("Thigh"+suffix)
   var lower=skeleton.find_bone("Shin"+suffix)
@@ -154,6 +161,106 @@ func paddle_pose(amount,press):
   fold(wrist,Basis.IDENTITY,amount)
   fold(hand,Basis(Vector3.RIGHT,-.18),amount)
 
+# The mixer owns the feet and takeoff. Add torso counterrotation from the
+# turn, not the camera. The board's full spin is already applied by Surf.
+func athletic_pose(run,drag:float,grab:float):
+ var coil:float=run.charge
+ var impact:float=run.compression
+ var cut:float=run.carve*(pressure*.65+gaze*.35)
+ var spin:=clampf(run.spin_rate/7.,-1.,1.)
+ var compress:=maxf(coil,impact*.46)
+ center.y=lerpf(center.y,.455+.041*absf(pressure),coil)
+ center.y=maxf(.416,center.y-.061*impact)
+ center.z+=.056*coil-.033*impact
+ target[hips]*=Quaternion(Vector3.RIGHT,-.18*compress)
+ target[spine]*=Quaternion(Vector3.RIGHT,-.16*compress)
+ target[joints.Ribs]*=Quaternion(Vector3.UP,-.19*cut-.17*spin)
+ target[joints.Chest]*=Quaternion(Vector3.UP,-.15*cut-.15*spin)
+ target[neck]*=Quaternion(Vector3.RIGHT,.17*compress)*Quaternion(Vector3.UP,-.24*spin)
+ # The lead arm opens to balance a compression or a reach. A fast spin
+ # draws both elbows back in, while the eyes lead the shoulders.
+ var reach:=maxf(drag,grab)
+ var spread:=maxf(compress,reach)
+ target[joints.Clavicle_L]*=Quaternion(Vector3.RIGHT,.31*spread-.19*absf(spin))
+ target[joints.Clavicle_R]*=Quaternion(Vector3.RIGHT,.18*absf(spin))
+ if reach<=.0:return
+ # Fold through the hips, lumbar spine and ribs. Angles here describe
+ # absolute body frames relative to the deck. The head stays up.
+ var rail:=grab/reach
+ var sink:=Vector3(.148+.023*cut,.447+.008*sin(time*4.),.065-.021*cut)
+ center=center.lerp(sink.lerp(Vector3(.014,.417,.045),rail),reach)
+ var pelvis:=Basis.from_euler(Vector3(-.684,-1.35-.075*cut,.032))
+ var chest:=Basis.from_euler(Vector3(-1.28,-1.32-.14*cut,-.46))
+ var face:=Basis.from_euler(Vector3(-.23,-.57-.28*spin-.27*cut,-.15))
+ fold(hips,pelvis,reach)
+ var bend:=pelvis.transposed()*pelvis.slerp(chest,1./3.)
+ for part in [spine,joints.Ribs,joints.Chest]:fold(part,bend,reach)
+ var lift:=chest.transposed()*chest.slerp(face,.5)
+ fold(neck,lift,reach)
+ fold(joints.Head,lift,reach)
+ # Sweep the leading arm toward the nose, clear of the bent knee.
+ var lead:int=joints.Clavicle_L
+ var down:=Basis(Vector3.BACK,.69)*skeleton.get_bone_global_rest(joints.UpperArm_L).basis
+ var swing:=Basis(Quaternion(Vector3.DOWN,Vector3(-.64,.07-.12*spin+.19*cut,-.71).normalized()))*down
+ var lead_fore:=Basis(Quaternion(Vector3.DOWN,Vector3(-.18+.18*spin,.245+.19*cut,-.896).normalized()))*down
+ var palm:=Basis(Quaternion(Vector3.DOWN,Vector3(-.12,-.136,-.97).normalized()))*down
+ fold(lead,skeleton.get_bone_rest(lead).basis,reach)
+ fold(joints.UpperArm_L,(chest*skeleton.get_bone_global_rest(lead).basis).transposed()*swing,reach)
+ fold(joints.Forearm_L,swing.transposed()*lead_fore,reach)
+ fold(joints.Wrist_L,Basis.IDENTITY,reach)
+ fold(joints.Hand_L,lead_fore.transposed()*palm,reach)
+ var collar:int=joints.Clavicle_R
+ fold(collar,Basis(Vector3.BACK,-.19)*skeleton.get_bone_rest(collar).basis,reach)
+
+# Right middle fingertip for the ribbon of spray, including bone roll.
+func trail_fingertip()->Vector3:
+ return skeleton.global_transform*(skeleton.get_bone_global_pose(joints.Middle_R)*Vector3(0.,.081,.0))
+
+# Solve after the planted hips and spine have settled. The trailing hand
+# skims the wave or wraps around the starboard rail between the two feet.
+func reach_hand(drag:float,grab:float):
+ var weight:=maxf(drag,grab)
+ if weight<=.0:return
+ var rail:=grab/weight
+ var aim:=Vector3(.613,.144,.249)
+ if drag>.0:
+  # Project vertical error along the board normal. A straight vertical
+  # correction would overshoot the uphill side of a steep face.
+  var tip:=to_global(aim-Vector3(.016,.155,.015))
+  var level:float=g.surface_y(Vector2(tip.x,tip.z))
+  aim.y+=clampf((level-tip.y)*maxf(.55,global_basis.y.y),-.076,.25)
+  aim.y+=.115*(1.-smoothstep(.32,.94,weight))
+ # At this station the 2.69 m longboard is 0.61 m wide. The base of
+ # each finger rests outside the wooden rail, then curls underneath.
+ aim=aim.lerp(Vector3(.344+.247*(1.-clasp),.08,.108),rail)
+ var upper:=int(joints.UpperArm_R)
+ var lower:=int(joints.Forearm_R)
+ var shoulder:=skeleton.get_bone_global_pose(upper).origin
+ aim.x+=lerpf(.075,.16,rail)*sin(weight*PI)
+ var wrist:=shoulder+(aim-shoulder).limit_length(.551)
+ var pole:=Vector3(-.614,.0,1.)
+ var elbow:Vector3=g.body.joint(shoulder,wrist,pole,.288,.272)
+ var down:=Basis(Vector3.BACK,-.69)*skeleton.get_bone_global_rest(upper).basis
+ # Match the elbow plane of surf_armature.py, keeping twist at the
+ # forearm and allowing just the final flex at the wrist.
+ var axis:=pole.cross(wrist-shoulder).normalized()
+ var bicep:=(shoulder-elbow).normalized()
+ var ulna:=(elbow-wrist).normalized()
+ var humerus:=Basis(axis,bicep,axis.cross(bicep))*down
+ var forearm:=Basis(axis,ulna,axis.cross(ulna))*down
+ var clavicle:=skeleton.get_bone_global_pose(joints.Clavicle_R).basis
+ fix(upper,clavicle.transposed()*humerus,weight)
+ fix(lower,humerus.transposed()*forearm,weight)
+ var roll:=forearm.transposed()*Basis(Quaternion(Vector3.UP,ulna))*down
+ fix(joints.Wrist_R,roll,weight)
+ fix(joints.Hand_R,roll.transposed()*forearm.transposed()*down,weight)
+ # Thumb stays above the rail. The shorter outer fingers wrap less
+ # tightly so the palm can open without passing through the underside.
+ var hinge:=down.transposed()*Vector3.BACK
+ for digit in finger_curl:
+  var curl:=Basis(hinge,-finger_curl[digit]*clasp)
+  fix(digit,curl*skeleton.get_bone_rest(digit).basis,weight)
+
 func pose(run,dt,snap):
  if not snap and dt<=0.:return
  var riding=run.phase==run.Phase.RIDING
@@ -200,6 +307,12 @@ func pose(run,dt,snap):
  var local=target[hips].inverse()*gravity*target[hips]
  target[spine]=Quaternion.IDENTITY.slerp(local,hold*.56)*target[spine]
  target[neck]=Quaternion(Vector3.UP,-.26*(gaze-pressure)*hold)*target[neck]
+ var drag:=.0
+ var grab:=.0
+ if riding and run.elapsed>=run.STAND:
+  drag=run.hand_drag
+  grab=run.grab
+  athletic_pose(run,drag,grab)
  # Press palms onto the rails just before bringing the feet forward.
  var paddling_now=run.phase==run.Phase.PADDLING
  var rise=smoothstep(.12,.65,run.elapsed)
@@ -213,15 +326,31 @@ func pose(run,dt,snap):
   paddle_pose(prone,smoothstep(.0,.16,run.elapsed) if riding else .0)
   # Give the leading knee clearance while both feet swing under the hips.
   if not fallen:center.y+=.225*sin(prone*PI)
- frame_origin=center if snap else frame_origin.lerp(center,1.-exp(-dt*32.))
+ # A quick release just before landing should not snap the pelvis up.
+ var origin=frame_origin.lerp(center,1.-exp(-dt*32.))
+ frame_origin=center if snap else frame_origin.move_toward(origin,dt*2.55)
  for i in target.size():
   var q=target[i] if snap else smoothed[i].slerp(target[i],1.-exp(-dt*lag[i]))
   smoothed[i]=q.normalized()
   skeleton.set_bone_pose_rotation(i,smoothed[i])
- plant(hold*(1.-prone),not fallen and prone>0.)
+ plant(hold*(1.-prone),not fallen and prone>0.,maxf(grab,drag))
+ var latch:=smoothstep(.94,1.,grab)
+ clasp=latch if snap else move_toward(clasp,latch,dt*11.)
+ reach_hand(drag,grab)
+ # Unwind the shoulder over several frames even if the board catches
+ # abruptly and the simulation releases the grip in a single update.
+ for i in arm_rotations:
+  var current:=skeleton.get_bone_pose_rotation(i)
+  if not snap:
+   var last:Quaternion=arm_rotations[i]
+   var angle:=last.angle_to(current)
+   if angle>dt*16.:
+    current=last.slerp(current,dt*16./angle).normalized()
+    skeleton.set_bone_pose_rotation(i,current)
+  arm_rotations[i]=current
  fall_motion(run,t if fallen else 0.)
 
-func plant(amount,stepping):
+func plant(amount,stepping,reach_amount:=.0):
  var origin=frame_origin
  var pelvis=Basis(smoothed[hips])
  if amount>0.:
@@ -240,6 +369,8 @@ func plant(amount,stepping):
   var hip=origin+pelvis*leg.offset
   var heel=ANKLES[j]
   var pole=pelvis*Basis(smoothed[leg.upper]).y
+  if reach_amount>.0:
+   pole=pole.lerp(Vector3(.83,.17,-.57) if j==0 else Vector3(1.,.16,.12),reach_amount)
   var ankle=leg.fixed
   if stepping:
    # Draw the feet in under the rising hips. Solve the knee all the way

@@ -140,6 +140,7 @@ func leave():
  g.paused_motion=false
  rig.visible=false
  effects.visible=false
+ effects.reset()
  g.body.visible=not g.nav.aboard_tern()
  g.camera.fov=prior_fov
  g.sea_mat.set_shader_parameter("surfing",false)
@@ -150,29 +151,6 @@ func leave():
  hush()
  on_deck()
 
-# A short band of filtered air noise. Generate it only once, on first
-# use. The mix and pitch follow the board independently of the sea wash.
-func air_loop()->AudioStreamWAV:
- var sound=AudioStreamWAV.new()
- sound.mix_rate=22050
- sound.format=AudioStreamWAV.FORMAT_16_BITS
- sound.loop_mode=AudioStreamWAV.LOOP_FORWARD
- sound.loop_end=66000
- var samples=PackedByteArray()
- samples.resize(sound.loop_end*2)
- var rng=RandomNumberGenerator.new()
- rng.seed=9147
- var high=0.
- var low=0.
- for i in sound.loop_end:
-  var noise=rng.randf_range(-1.,1.)
-  high+=.26*(noise-high)
-  low+=.073*(noise-low)
-  var fade=smoothstep(0.,142.,minf(i,sound.loop_end-1-i))
-  samples.encode_s16(i*2,roundi(clampf(high-low,-1.,1.)*29000.*fade))
- sound.data=samples
- return sound
-
 func hush():
  for a in [spray_sound,surf_sound,wind]:a.stop()
 func sound_state():
@@ -180,18 +158,23 @@ func sound_state():
  if g.quiet or g.muted:
   hush()
   return
+ # A paused stream reports playing=false. Resume its playhead before
+ # testing it so freezing a ride for a photo never restarts the loop.
+ var paused=g.paused_motion or v.panel!=0
+ for a in [surf_sound,spray_sound,wind]:a.stream_paused=paused
+ if paused:return
  if not surf_sound.playing:surf_sound.play(1.37)
- if not wind.stream:wind.stream=air_loop()
+ # Reuse the ocean wind recording, with independent speed and gain.
+ if not wind.stream:wind.stream=load("res://assets/wind.wav")
  if not wind.playing:wind.play()
- for a in [surf_sound,spray_sound,wind]:a.stream_paused=g.paused_motion or v.panel!=0
  var riding=run.phase==Ride.Phase.RIDING
  var rush=smoothstep(3.,17.,run.speed) if riding else .0
- var cutting=(.68*rush+.32*absf(run.bank))*(1.-smoothstep(.0,.26,run.height)) if riding else .0
+ var cutting=(.68*rush+.32*absf(run.bank)+.15*run.carve+.11*run.hand_drag)*(1.-smoothstep(.0,.26,run.height)) if riding else .0
  var nearby=run.wave.z*smoothstep(1.,12.,run.wave.y)
  surf_sound.pitch_scale=.87+cutting*.52-run.tube*.17
- surf_sound.volume_db=-21.+cutting*10.+nearby*4.+run.tube*2.
- wind.pitch_scale=.76+.55*rush
- wind.volume_db=-53.+30.*rush+run.glide*2.+minf(1.,run.height)*3.-4.*run.tube
+ surf_sound.volume_db=minf(-8.,-21.+cutting*10.+nearby*4.+run.tube*2.)
+ wind.pitch_scale=.76+.55*rush+.09*run.grab
+ wind.volume_db=minf(-16.,-53.+30.*rush+run.glide*2.+minf(1.,run.height)*3.-4.*run.tube+.32*absf(run.spin_rate))
 func splash(strength):
  effects.splash(strength)
  if g.muted or g.quiet:return
@@ -234,7 +217,7 @@ func key(k,down):
    cancel_input()
   KEY_SPACE:
    if not g.paused_motion:run.pop()
-  KEY_A,KEY_D,KEY_W,KEY_S,KEY_LEFT,KEY_RIGHT,KEY_UP,KEY_DOWN:
+  KEY_A,KEY_D,KEY_W,KEY_S,KEY_LEFT,KEY_RIGHT,KEY_UP,KEY_DOWN,KEY_SHIFT,KEY_E:
    if not g.paused_motion:keys[k]=true
 func held(a,b):
  return float(keys.has(a) or keys.has(b))
@@ -245,8 +228,9 @@ func tick_motion(dt):
  var landings=run.landings
  var before=run.phase
  var spill=run.result_time
- run.tick(dt,steering,power)
- if landings!=run.landings:splash(.73+.39*absf(run.bank)+.16*smoothstep(10.,18.,run.speed))
+ run.tick(dt,steering,power,keys.has(KEY_SHIFT),keys.has(KEY_E))
+ if landings!=run.landings and run.phase!=Ride.Phase.FALLEN:
+  splash(.73+.39*absf(run.bank)+.16*smoothstep(10.,18.,run.speed)+.24*(1.-run.landing_quality))
  if run.phase==Ride.Phase.FALLEN and spill<.25 and run.result_time>=.25:splash(1.83)
  if before==Ride.Phase.FALLEN and run.phase==Ride.Phase.PADDLING:splash(.65)
 func render(dt):
@@ -255,7 +239,7 @@ func render(dt):
  sound_state()
 
 func position_board(dt,snap=false):
- var frame=board_frame(run.point(),run.yaw,run.bank,run.height,run.vertical)
+ var frame=board_frame(run.point(),run.yaw,run.bank,run.height,run.vertical,run.spin)
  var blend=1. if snap else 1.-exp(-dt*21.)
  rig.basis=rig.basis.slerp(frame.basis,blend).orthonormalized()
  rig.position=frame.origin
@@ -263,21 +247,26 @@ func position_board(dt,snap=false):
  follow_wave(dt,snap)
 
 # The floating prop and the ridden board rest on the very same contact patch.
-func board_frame(p:Vector2,yaw:float,bank:float,lift:float,vertical:float)->Transform3D:
- var face=spot.line.rotated(yaw)
- var right=Vector2(-face.y,face.x)
- var front=g.surface_y(p+face*.96)
- var rear=g.surface_y(p-face*.96)
- var left=g.surface_y(p-right*.35)
- var upper=g.surface_y(p+right*.35)
- var center=g.surface_y(p)
- var slope=atan2(upper-left,.7)
- var bow=atan2(front-rear,1.92)
- var tilt=clampf(slope-bank*.28,-.71,.81)
+func board_frame(p:Vector2,yaw:float,bank:float,lift:float,vertical:float,spin:=0.)->Transform3D:
  var squash=smoothstep(.0,.63,lift)
  var air_pitch=clampf(vertical*.062,-.22,.294)
- var attitude=spot.axes*Basis.from_euler(Vector3(bow+.038+air_pitch,-yaw,tilt-.14*bank*squash))
- var deck_height=maxf(center,lerpf(center,(front+rear)*.5,.91))
+ # At lift-off the board clears the contact patch. Ease back onto the
+ # surface beneath the rotated nose and tail on the way down.
+ var level=1.-squash
+ var deck_height:float=g.surface_y(p)
+ var bow:=0.
+ var tilt:=0.
+ if level>0.:
+  var face=spot.line.rotated(yaw+spin)
+  var right=Vector2(-face.y,face.x)
+  var front=g.surface_y(p+face*.96)
+  var rear=g.surface_y(p-face*.96)
+  var left=g.surface_y(p-right*.35)
+  var upper=g.surface_y(p+right*.35)
+  bow=atan2(front-rear,1.92)
+  tilt=clampf(atan2(upper-left,.7)-bank*.28,-.71,.81)
+  deck_height=maxf(deck_height,lerpf(deck_height,(front+rear)*.5,.91*level))
+ var attitude=spot.axes*Basis.from_euler(Vector3(bow*level+.038+air_pitch,-yaw-spin,tilt*level-.23*bank*squash))
  return Transform3D(attitude,g.nav.world(p,deck_height+.017+lift))
 
 func follow_wave(dt,snap):
@@ -332,6 +321,8 @@ func follow_wave(dt,snap):
  g.camera.global_transform=start_view.interpolate_with(view,smoothstep(0.,HANDOFF,run.age))
  var rush=smoothstep(4.,18.,run.speed)
  var goal=65.+(1.6 if g.stable else 6.3)*rush
+ if riding and not g.stable:
+  goal+=1.55*smoothstep(.0,1.7,run.height)-.8*run.charge+.55*run.carve
  if g.paused_motion:g.camera.fov=clampf(frozen_fov+lens_offset,20.,88.)
  elif snap:g.camera.fov=prior_fov
  else:g.camera.fov=lerpf(g.camera.fov,goal,1.-exp(-dt*4.3))

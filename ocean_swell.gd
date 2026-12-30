@@ -34,6 +34,10 @@ class State:
  var danger:=0.
 
 var weather=preload("res://ocean_weather.gd").new()
+# Chart XZ, inverse weather-front radius, peak energy. A zero inverse
+# radius is a uniform preset. Keep the spectral gain identical on the GPU.
+var squall:=Vector4.ZERO
+var gust:=Vector2.ZERO
 var waves:=PackedVector4Array()
 var motion:=PackedVector2Array()
 var spots:Array[Break]=[]
@@ -133,6 +137,7 @@ func bind_spectrum(materials:Array,p:Vector2,t:float,fresh:=false):
   mat.set_shader_parameter("bay",Pilot.CENTER)
   mat.set_shader_parameter("coral",Vector4(Pilot.ROCK.x,Pilot.ROCK.y,CORAL.x,CORAL.y))
   mat.set_shader_parameter("waves",waves)
+  mat.set_shader_parameter("squall",squall)
   mat.set_shader_parameter("motion",phases)
   mat.set_shader_parameter("wave_origin",origin)
   mat.set_shader_parameter("pier",PackedVector2Array(Pilot.BERTH))
@@ -164,6 +169,11 @@ func sample(p:Vector2,t:float,out:State)->float:
  var zone:=coast(p)
  var energy:=zone.x*(.078+.922*zone.y)*(1.-.62*zone.z)
  var chop:=.68+.32*zone.x
+ var front:=0.
+ if squall.w>0.:
+  front=1.-smoothstep(.08,1.,p.distance_to(Vector2(squall.x,squall.y))*squall.z)
+  energy*=1.+.52*front*squall.w
+  chop*=1.+.29*front*squall.w*(.36+.64*zone.x)
  var slope:=Vector2.ZERO
  var flow:=Vector2.ZERO
  var vertical:=0.
@@ -245,6 +255,11 @@ func sample(p:Vector2,t:float,out:State)->float:
  if out:
   out.height=y
   out.normal=Vector3(-slope.x,1.,-slope.y).normalized()
+  if front>0.:
+   out.wind+=gust*front
+   out.current+=gust*(.055*zone.x*front)
+   out.danger=maxf(out.danger,.69*front*squall.w*zone.x)
+   out.foam+=.16*front*squall.w*zone.x
   if not weather.cells.is_empty():weather.apply(p,out)
   flow+=out.current
   out.velocity=Vector3(flow.x,vertical,flow.y)

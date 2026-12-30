@@ -49,6 +49,27 @@ var cut_ready=false
 var glide=0.
 var outside=0.
 
+# All trick inputs run on the same clock as the reef. The board's heading
+# stays independent of the direction of travel while its fins are in the air.
+var charge:=0.
+var hand_drag:=0.
+var carve:=0.
+var grab:=0.
+var compression:=0.
+var spin:=0.
+var spin_rate:=0.
+var lip_launch:=false
+var landing_quality:=0.
+var last_rotation:=0
+var chain:=0
+var action_text:=""
+var action_time:=0.
+var _link_time:=0.
+var _spring:=0.
+var _dragging:=false
+var _grabbed:=false
+var _compression_peak:=0.
+
 func enter(reef,point_:Vector2,t:float,hull=Vector2.INF):
  spot=reef
  if hull.is_finite():boat=spot.local(hull)
@@ -77,24 +98,34 @@ func pop()->bool:
  if phase!=Phase.RIDING or elapsed<STAND or height>0. or jump_hold>0. or speed<4.:return false
  jump_hold=1.36
  takeoff=CROUCH
+ _spring=charge
+ last_rotation=0
+ landing_quality=0.
+ _grabbed=false
  return true
 
-func tick(dt:float,steer:float,pump:float):
+func tick(dt:float,steer:float,pump:float,charging:=false,grabbing:=false):
  # Integrate across a moving face in small steps, even at low frame rates.
  if dt<=0.:return
  var steps=maxi(1,ceili(dt*120.))
- for j in steps:_advance(dt/steps,steer,pump)
+ for j in steps:_advance(dt/steps,steer,pump,charging,grabbing)
 
-func _advance(dt:float,steer:float,pump:float):
+func _advance(dt:float,steer:float,pump:float,charging:bool,grabbing:bool):
  clock+=dt
  age+=dt
+ action_time=maxf(0.,action_time-dt)
+ if action_time==0.:action_text=""
+ _link_time=maxf(0.,_link_time-dt)
+ if _link_time==0.:chain=0
  landing=move_toward(landing,0.,dt*1.96)
+ var flex:=smoothstep(.0,.19,1.-landing)*smoothstep(.0,.77,landing)
+ compression=flex*_compression_peak
  jump_hold=maxf(0.,jump_hold-dt)
  recovery=maxf(0.,recovery-dt)
  glide=move_toward(glide,0.,dt*.78)
  var last_u=u
  if phase==Phase.RIDING:
-  ride(dt,steer,pump)
+  ride(dt,steer,pump,charging,grabbing)
  else:
   paddle(dt,steer,pump)
  # Keep the nose and fins clear of the anchored hull.
@@ -162,7 +193,7 @@ func paddle(dt:float,steer:float,pump:float):
  speed=move_toward(speed,drive,dt*(14. if returning or speed< -1. else 9.2))
  s=clampf(s+speed*dt,5.,spot.length-5.)
  var heading=atan2(paddle_speed,speed) if absf(speed)+absf(paddle_speed)>.45 else .91
- if not falling:yaw=lerp_angle(yaw,heading,1.-exp(-dt*4.3))
+ if not falling or result_time>.7:yaw=lerp_angle(yaw,heading,1.-exp(-dt*4.3))
  update_wave()
  if falling or returning or recovery>0. or stroke_hold<=0. or front.w==caught_id:return
  if s<22. or speed<-.25 or Vector2(s,u).distance_squared_to(boat)<7.3*7.3:return
@@ -179,15 +210,102 @@ func paddle(dt:float,steer:float,pump:float):
  stroke=0.
  stroke_hold=0.
 
-func ride(dt:float,steer:float,pump:float):
+func _link(title:String)->void:
+ action_text=title
+ action_time=1.6
+ chain+=1
+ _link_time=5.
+
+func _load_rail(dt:float,charging:bool)->void:
+ var planted:=height<=0. and elapsed>=STAND and takeoff<=0.
+ var sink:=planted and charging
+ charge=move_toward(charge,1. if sink else 0.,dt*(1.6 if sink else 4.8))
+ var lean:=smoothstep(.18,.92,absf(bank))*smoothstep(.4,3.4,absf(side_speed))
+ carve=move_toward(carve,lean if planted else 0.,dt*6.)
+ # The right rail is on the wall side of both point breaks. Pull the hand
+ # out before extending for a jump or leaning away in the cutback.
+ var touch:=0.
+ if sink:
+  touch=smoothstep(-4.,-2.7,cross_wave)*(1.-smoothstep(1.65,2.55,cross_wave))
+  touch*=smoothstep(3.,7.,wave.y)*smoothstep(-.8,-.05,bank)*smoothstep(.24,.87,charge)
+ hand_drag=move_toward(hand_drag,touch,dt*(5.8 if sink else 8.))
+ if hand_drag>.74 and not _dragging:
+  _dragging=true
+  _link("贴浪掠水")
+ elif hand_drag<.05:_dragging=false
+
+func _launch()->void:
+ height=.001
+ air_y=Break.floor_y(cross_wave,wave.y)+height
+ # Bring the fins back towards the trough when pushing off a steep ramp.
+ # A tap from the middle of the face is still the familiar small hop.
+ var ramp:=smoothstep(-.18,1.2,cross_wave)*smoothstep(4.,8.,wave.y)
+ lip_launch=ramp>.28 and _spring>.32
+ var kick:=_spring*(.9+.42*smoothstep(6.,16.,speed)+.75*ramp)
+ launch_speed=3.64+.079*speed+.36*smoothstep(-1.,3.,cross_wave)+kick
+ vertical=launch_speed
+ # Blend the redirect across the shoulder so a few centimetres either
+ # side of the lip threshold cannot reverse the path in one step.
+ var redirect:=smoothstep(0.,.28,ramp)*smoothstep(0.,.32,_spring)
+ if redirect>0.:
+  side_speed=lerpf(side_speed,-.84-.55*ramp,.94*redirect)
+  speed=maxf(4.,speed-.48*kick*redirect)
+ spin=0.
+ spin_rate=0.
+
+func _rotate_air(dt:float,steer:float,grabbing:bool)->void:
+ # Tucking changes the turning rate. Letting go arrests a turn over time,
+ # with a small alignment assist only inside the final quarter turn.
+ var tuck:=grabbing and height>.12 and (vertical>0. or height>.55)
+ grab=move_toward(grab,1. if tuck else 0.,dt*(5.8 if tuck else 8.8))
+ if grab>.72:_grabbed=true
+ var rate:=steer*(7.35+1.65*grab+.64*_spring)
+ if is_zero_approx(steer):
+  var remaining:=angle_difference(spin,0.)
+  if absf(remaining)<PI*.5:rate=clampf(remaining*7.,-4.,4.)
+ spin_rate=move_toward(spin_rate,rate,dt*(42. if not is_zero_approx(steer) else 51.))
+ spin+=spin_rate*dt
+
+func _touch_down()->void:
+ var error:=absf(angle_difference(spin,0.))
+ var impact:=maxf(0.,-vertical)
+ var wobble:=absf(bank)*.19+absf(spin_rate)*.034+maxf(0.,impact-5.)*.036
+ landing_quality=clampf(1.-error*.44-wobble,0.,1.)
+ # Carry the actual board heading into contact. The fins straighten it
+ # over the next few frames, or leave it broadside during the spill.
+ yaw=wrapf(yaw+spin,-PI,PI)
+ vertical=0.
+ lip_launch=false
+ landings+=1
+ # Fins crossing the flow broadside catch the water and throw the rider.
+ if error>1.38 or (error>.78 and absf(spin_rate)>6.2):
+  var side:=1. if sin(spin)>=0. else -1.
+  release(true,side)
+  return
+ last_rotation=roundi(absf(spin)/TAU)*360
+ spin=0.
+ spin_rate=0.
+ landing=1.
+ _compression_peak=clampf(impact*.154+.23*(1.-landing_quality),.28,1.)
+ if landing_quality>.57 and cross_wave> -3.55 and cross_wave<2.1:
+  glide=maxf(glide,.55+.16*float(_grabbed)+.21*float(last_rotation>=360))
+  if last_rotation>0:
+   _link(("抓板转体 " if _grabbed else "空中转体 ")+str(last_rotation)+"°")
+  elif _grabbed:_link("抓板落浪")
+  elif _spring>.6:_link("蓄力腾空")
+  else:_link("稳稳落板")
+ else:
+  speed*=.84+.1*landing_quality
+  chain=0
+  action_text="落板偏斜"
+  action_time=1.
+
+func ride(dt:float,steer:float,pump:float,charging:=false,grabbing:=false):
  elapsed+=dt
+ _load_rail(dt,charging)
  if takeoff>0.:
   takeoff=maxf(0.,takeoff-dt)
-  if takeoff==0.:
-   height=.001
-   air_y=Break.floor_y(cross_wave,wave.y)+height
-   launch_speed=3.64+.079*speed+.36*smoothstep(-1.,3.,cross_wave)
-   vertical=launch_speed
+  if takeoff==0.:_launch()
  var airborne=height>0.
  var load=smoothstep(.08,STAND,elapsed)
  var steep=power_slope(cross_wave)
@@ -195,21 +313,23 @@ func ride(dt:float,steer:float,pump:float):
  throttle=move_toward(throttle,pump,dt*5.5)
  bank=lerpf(bank,steer,1.-exp(-dt*(3.2 if airborne else 7.6)))
  if not airborne:
+  grab=move_toward(grab,0.,dt*8.8)
   # Rail inertia outlasts the key press. Inside the useful band, release
   # to keep the chosen line. Only the two margins give a gentle nudge.
   var guard=smoothstep(2.4,4.55,-cross_wave)-smoothstep(1.45,2.95,cross_wave)
   var gravity=-.046-.21*steep+guard*(1.-absf(steer)*.85)*1.95
-  var carve=bank*clampf(.345*speed,2.7,4.8)*load
-  side_speed=lerpf(side_speed,carve+gravity,1.-exp(-dt*5.9))
+  var turn=bank*clampf(.345*speed,2.7,4.8)*load*(1.+.18*charge)
+  side_speed=lerpf(side_speed,turn+gravity,1.-exp(-dt*(5.9+1.35*charge)))
  else:
-  side_speed=move_toward(side_speed,steer*1.85,dt*2.45)
+  _rotate_air(dt,steer,grabbing)
+  side_speed=move_toward(side_speed,steer*.48,dt*1.3)
  # Slow down as the open shoulder flattens. The pocket pushes from
  # behind. Climb to store height, then convert it into down-line speed.
  var push=clampf((2.-front.x)*.25,-3.7,2.55)
  var drive=throttle*(3.3 if throttle>0. else 6.4)
  var drop=clampf(-side_speed*steep*1.28,-2.25,3.15)
  var target=front.z+push+load*(drive+drop+rail*.9+glide*2.15)
- target-=absf(bank)*.55+1.25*(1.-pressure)
+ target-=absf(bank)*.55+1.25*(1.-pressure)+.32*hand_drag
  var response=lerpf(14.,8.4,load) if not airborne else .85
  speed=move_toward(speed,clampf(target,3.6,19.8),dt*response)
  s+=sqrt(maxf(0.,speed*speed-.62*side_speed*side_speed))*dt
@@ -221,12 +341,8 @@ func ride(dt:float,steer:float,pump:float):
   vertical-=GRAVITY*dt
   height=maxf(0.,air_y-Break.floor_y(cross_wave,wave.y))
   if height<=0.:
-   vertical=0.
-   landing=1.
-   landings+=1
-   if absf(bank)<.55 and cross_wave> -3.55 and cross_wave<2.1:
-    glide=maxf(glide,.55)
-   else:speed*=.91
+   _touch_down()
+   if phase!=Phase.RIDING:return
  else:
   # Water carries the fins, but a board in the air has its own trajectory.
   var drift=wave.x-previous_ridge
@@ -253,7 +369,9 @@ func update_line(dt):
  rail=move_toward(rail,1. if trimming else 0.,dt*(1.65 if trimming else 2.8))
  if contact and cross_wave>.57 and side_speed>.3:cut_ready=true
  if cut_ready and cross_wave<-.45:
-  if contact and side_speed< -2.2 and bank<-.45:glide=1.
+  if contact and side_speed< -2.2 and bank<-.45:
+   glide=1.
+   _link("压板回切")
   cut_ready=false
  # The fold in surf_profile.gdshaderinc covers the board only once it
  # pitches overhead. A fleeting brush with spray isn't a tube ride.
@@ -261,13 +379,32 @@ func update_line(dt):
  tube*=1.-smoothstep(1.75,2.8,cross_wave)
  if tube>.8 and contact:tube_time+=dt
  elif tube<.46:
-  if tube_time>.65 and front.x>7. and contact:glide=1.
+  if tube_time>.65 and front.x>7. and contact:
+   glide=1.
+   _link("穿出浪管")
   tube_time=0.
 
 func power_slope(x:float)->float:
  return (Break.floor_y(x+.18,wave.y)-Break.floor_y(x-.18,wave.y))/.36
 
 func release(wipeout:bool,side:float):
+ spin=0.
+ spin_rate=0.
+ charge=0.
+ _spring=0.
+ hand_drag=0.
+ _dragging=false
+ carve=0.
+ grab=0.
+ _grabbed=false
+ compression=0.
+ lip_launch=false
+ landing_quality=0.
+ last_rotation=0
+ chain=0
+ _link_time=0.
+ action_text="失衡落水" if wipeout else ""
+ action_time=1.35 if wipeout else 0.
  phase=Phase.FALLEN if wipeout else Phase.PADDLING
  fall_side=side
  result_time=0.

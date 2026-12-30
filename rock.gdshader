@@ -1,6 +1,8 @@
 shader_type spatial;
 render_mode unshaded,cull_disabled,fog_disabled;
 #include "res://light.gdshaderinc"
+#include "res://weather_sky.gdshaderinc"
+uniform vec4 climate=vec4(.0);
 uniform sampler2D fleck:repeat_enable,filter_linear_mipmap;
 uniform int kind=0;
 varying vec3 world_p;
@@ -45,5 +47,13 @@ void fragment(){
  result=mix(result,mist*.71,(1.-exp(-r*.00049))*(1.0-.29*clamp(world_p.y/(r*.12),0.,1.)));
  float sea_spray=exp(-max(world_p.y,0.)*.29)*smoothstep(200.,420.,r);
  result+=sea_spray*mist*.085;
+ // These islands use custom aerial perspective and bypass engine fog.
+ // Apply the same extra extinction as the adjoining open water.
+ if(climate.x>.0){
+  float density=.00072*climate.x+.0033*climate.y+.0042*climate.z;
+  vec3 shadow=mix(vec3(.64,.723,.82),vec3(.35,.42,.57),climate.z);
+  result*=mix(vec3(1.),shadow,climate.x)+vec3(.31,.47,.75)*climate.w;
+  result=mix(result,cloud_haze(dusk,climate),1.-exp(-r*density));
+ }
  ALBEDO=result;
 }

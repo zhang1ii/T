@@ -44,6 +44,9 @@ var sand_steps=[]
 var foot_gap=0.
 var previous_step=-1
 var muted=false
+var weather=preload("res://weather_system.gd").new()
+var weather_fx=preload("res://weather_fx.gd").new()
+var soundscape=preload("res://ocean_audio.gd").new()
 var game_audio:=AudioStreamPlayer.new()
 var sitting:=false
 var ui:Control
@@ -150,7 +153,7 @@ func _ready():
  add_child(camera)
  camera.current=true
  game_audio.stream=WASH
- game_audio.volume_db=-.2
+ game_audio.volume_db=-60.
  add_child(birds)
  planks.volume_db=-16.
  add_child(planks)
@@ -158,7 +161,6 @@ func _ready():
   clips.append(load("res://assets/board%d.wav"%i))
   sand_steps.append(load("res://assets/sand%d.wav"%i))
  add_child(game_audio)
- if not quiet:game_audio.play()
  add_child(site)
  site.setup(self)
  add_child(pod)
@@ -174,6 +176,11 @@ func _ready():
  surf.setup(self)
  add_child(reflection)
  reflection.setup(self)
+ weather.setup(self)
+ add_child(weather_fx)
+ weather_fx.setup(self)
+ add_child(soundscape)
+ soundscape.setup(self)
  if args.has("checks"):self_check()
 
 func tex(asset:String)->Texture2D:
@@ -283,6 +290,7 @@ func set_sun(golden:bool):
   m.set_shader_parameter("dome",GOLD if golden else DAY)
   m.set_shader_parameter("exposure",.58 if golden else 1.26)
  set_lamp(golden)
+ weather.relight()
 
 func set_lamp(on:bool):
  lit=on
@@ -384,6 +392,7 @@ func _process(delta):
  if leaving:return
  var dt=minf(delta,.05)
  var flow=dt if not paused_motion and not voyage.frozen() else 0.
+ weather.tick(flow)
  if flow>0.:
   # Both helm thrust and external displacement use the same short step
   # and collision sweep. Scene, spray and profile uploads run once per draw.
@@ -414,6 +423,8 @@ func _process(delta):
  site.tick(flow)
  if not surf.active or pod.age>=0.:pod.tick(flow)
  voyage.tick(dt)
+ weather_fx.tick(flow)
+ soundscape.tick(dt)
  body.visible=not surf.active and not nav.aboard_tern()
  if body.visible:body.tick(dt)
  else:body.page_hands()
@@ -422,6 +433,9 @@ func leave_scene(exit_code=0):
  if leaving:return
  leaving=true
  Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
+ soundscape.detach()
+ weather_fx.detach()
+ weather.detach()
  voyage.close_game()
  surf.hush()
  game_audio.stop()

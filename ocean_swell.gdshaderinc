@@ -8,6 +8,10 @@ uniform vec4 waves[15];
 uniform vec2 motion[15];
 uniform vec2 wave_origin;
 uniform float wave_time;
+uniform vec4 squall=vec4(0.);
+float front_weight(vec2 p){
+ return 1.-smoothstep(.08,1.,distance(p,squall.xy)*squall.z);
+}
 uniform int set_count=0;
 uniform vec4 reef_axis[2]; // origin.xy, line.xy
 uniform vec4 reef_data[2]; // length, height, speed, period
@@ -51,6 +55,11 @@ float sea_field(vec2 p,float range,out vec2 slope,out float crest,out vec3 water
  vec3 z=sea_coast(p);
  float energy=z.x*(.078+.922*z.y)*(1.-.62*z.z);
  float chop=.68+.32*z.x;
+ if(squall.w>0.){
+  float local=front_weight(p)*squall.w;
+  energy*=1.+.52*local;
+  chop*=1.+.29*local*(.36+.64*z.x);
+ }
  float y=0.;
  slope=vec2(0.);
  crest=0.;

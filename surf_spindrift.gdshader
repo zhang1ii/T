@@ -4,6 +4,7 @@ render_mode unshaded,cull_disabled,fog_disabled,depth_draw_never,shadows_disable
 uniform sampler2D lather : filter_linear_mipmap, repeat_enable;
 uniform sampler2D gust_map : filter_linear, repeat_disable;
 uniform bool gusting=false;
+uniform vec2 storm_wind=vec2(0.);
 uniform float dusk;
 uniform vec3 sun;
 #include "res://ocean_swell.gdshaderinc"
@@ -65,6 +66,7 @@ void vertex(){
  p.y-=4.905*age*age;
  s+=age*(.58+1.67*rnd.z);
  vec3 center=(MODEL_MATRIX*vec4(p.x,p.y,reef_length*.5-s,1.)).xyz;
+ if(squall.w>0.)center.xz+=storm_wind*front_weight(center.xz)*age*age*.35;
  if(gusting){
   vec2 dims=vec2(textureSize(gust_map,0));
   vec2 uv=(vec2(rnd.x*(dims.x-1.),float(break_index))+.5)/dims;

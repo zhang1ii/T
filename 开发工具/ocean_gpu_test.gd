@@ -99,10 +99,17 @@ func compare()->bool:
   ["stationary after epoch",outer.at(128.,39.),23040.001],
   ["late incoming",south.at(85.,39.),604800.001],
   ["rewind",Vector2.ZERO,3.7],
+  ["storm",Vector2(944.,521.),13.2,Vector4(0.,0.,0.,1.)],
+  ["storm coast",Pilot.BERTH[0],6.7,Vector4(0.,0.,0.,.87)],
+  ["storm edge",far,23040.001,Vector4(far.x-713.,far.y+155.,1./1450.,.94)],
+  ["storm reef",outer.at(128.,39.),23040.001,Vector4(0.,0.,0.,1.)],
+  ["cleared reef",outer.at(128.,39.),23040.001],
  ]
  print("OCEAN GPU ",RenderingServer.get_video_adapter_name()," / ",RenderingServer.get_current_rendering_driver_name())
  for i in cases.size():
   var data:Array=cases[i]
+  ocean.squall=data[3] if data.size()>3 else Vector4.ZERO
+  material.set_shader_parameter("squall",ocean.squall)
   if not await batch(data[0],data[1],data[2],float(i+1)/32.):return false
  if samples!=WIDTH*cases.size():return false
  print("OCEAN GPU %d samples, RMS %.6f m, max %.6f m %s"%[samples,sqrt(square_error/samples),max_error,worst])

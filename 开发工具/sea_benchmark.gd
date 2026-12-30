@@ -4,6 +4,8 @@ extends SceneTree
 # godot --resolution 1600x900 --script 开发工具/sea_benchmark.gd -- sandbox frames /absolute/output
 # godot --resolution 1600x900 --script 开发工具/sea_benchmark.gd -- sandbox focus /absolute/output
 # godot --resolution 1600x900 --script 开发工具/sea_benchmark.gd -- sandbox harbor /absolute/output
+# To measure the full soundscape without external playback use --audio-driver Dummy
+# with -- sandbox clear_mix or storm_mix and an output directory.
 # Focus measures only mana and tern, keeping the frames.json schema and frame settings.
 # For uncapped diagnostics add --disable-vsync --max-fps 0 before --script and use a new folder.
 
@@ -27,8 +29,8 @@ func _initialize() -> void:
 
 func run() -> void:
  var args := OS.get_cmdline_user_args()
- if args.size()!=3 or args[0]!="sandbox" or args[1] not in ["frames","shots","focus","harbor"] or not args[2].is_absolute_path():
-  push_error("Expected -- sandbox shots|frames|focus|harbor /absolute/output")
+ if args.size()!=3 or args[0]!="sandbox" or args[1] not in ["frames","shots","focus","harbor","clear_mix","storm_mix"] or not args[2].is_absolute_path():
+  push_error("Expected -- sandbox shots|frames|focus|harbor|clear_mix|storm_mix /absolute/output")
   quit(2)
   return
  if DisplayServer.get_name()=="headless" or RenderingServer.get_current_rendering_method()!="forward_plus":
@@ -63,6 +65,21 @@ func run() -> void:
   "ssao":g.env.ssao_enabled,"glow":g.env.glow_enabled,"vsync":DisplayServer.window_get_vsync_mode(),
   "fps_limit":Engine.max_fps,"sandbox":g.diary.read_only,"mode":mode,"step_s":STEP,
  }
+ # Later cases run after the first front would have formed. Pin ordinary
+ # comparisons to clear weather without changing older reference projects.
+ if "weather" in g and args[1] not in ["clear_mix","storm_mix"]:
+  g.weather.select(g.weather.Mode.CLEAR,true)
+ if args[1] in ["clear_mix","storm_mix"]:
+  if AudioServer.get_driver_name()!="Dummy" or not "soundscape" in g:
+   push_error("Mixed weather benchmarks require the soundscape and --audio-driver Dummy")
+   await g.leave_scene(2)
+   return
+  var stormy:=args[1]=="storm_mix"
+  g.weather.select(g.weather.Mode.STORM if stormy else g.weather.Mode.CLEAR,true)
+  g.quiet=false
+  g.soundscape.sync()
+  setup.audio_driver=AudioServer.get_driver_name()
+  setup.weather=g.weather.label()
  print("SEA BENCH ",JSON.stringify(setup))
  if mode=="shots":
   await shots()
