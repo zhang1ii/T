@@ -26,7 +26,7 @@ ADDED = {
     for name in ("ocean_swell", "ocean_grid", "ocean_fold", "ocean_lod", "ocean_fields", "ocean_columns", "water_pair",
                  "drift_navigation", "ocean_routes", "boat_motion", "boat_impact", "boat_wake", "boat_epoch",
                  "boat_camera", "boat_sight", "boat_scene", "boat_restore", "port_reflection", "surf_tricks", "surf_pose",
-                 "surf_effects", "weather_system", "weather_fx", "ocean_audio")
+                 "surf_effects", "weather_system", "weather_fx", "ocean_audio", "pier_lighting", "wood_map")
 }
 FIXED = {"fishing", "story", "tern", "beach", "surf", "surf_port", "surf_rig", "boat_scene", "boat_restore"}
 GRAPHICS = {k: BASE[k] for k in ("story", "tern", "surf", "surf_port")}

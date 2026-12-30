@@ -196,12 +196,46 @@ func _ready():
 func tex(asset:String)->Texture2D:
  return load("res://assets/"+asset)
 
+# Store normal XY, AO and roughness in one linear texture. Keep the
+# original mip bytes, including the very last 1x1. Rebuilding mips after
+# packing would change the imported normals and their roughness response.
+var wood_maps:Dictionary={}
+func wood_map(key:String)->Texture2D:
+ if not wood_maps.has(key):
+  var normal:=tex(key+"_normal.jpg").get_image()
+  var arm:=tex(key+"_arm.jpg").get_image()
+  var combined:=join_wood(normal,arm)
+  wood_maps[key]=ImageTexture.create_from_image(combined) if combined else null
+ return wood_maps[key]
+
+static func join_wood(normal:Image,arm:Image)->Image:
+ if not normal or not arm or normal.get_size()!=arm.get_size() or normal.get_mipmap_count()!=arm.get_mipmap_count():return null
+ if normal.is_empty() or not normal.has_mipmaps():return null
+ # A different target format may require compression or wider channels.
+ # Leave it on the two-sampler path instead of converting its precision.
+ var sheet:Image
+ var column:=0
+ for source:Image in [normal,arm]:
+  var fmt:=source.get_format()
+  if fmt not in [Image.FORMAT_RG8,Image.FORMAT_RGB8,Image.FORMAT_RGBA8]:return null
+  var stride:=2 if fmt==Image.FORMAT_RG8 else (3 if fmt==Image.FORMAT_RGB8 else 4)
+  @warning_ignore("integer_division")
+  var pixels:=source.get_data_size()/stride
+  if pixels>Image.MAX_HEIGHT:return null
+  # Treat all imported levels as one column. Joining the two RG8
+  # columns side by side produces one RGBA8 texel per row.
+  if not sheet:sheet=Image.create_empty(2,pixels,false,Image.FORMAT_RG8)
+  var flat:=Image.create_from_data(1,pixels,false,fmt,source.get_data())
+  flat.convert(Image.FORMAT_RG8)
+  sheet.blit_rect(flat,Rect2i(0,0,1,pixels),Vector2i(column,0))
+  column+=1
+ return Image.create_from_data(normal.get_width(),normal.get_height(),true,Image.FORMAT_RGBA8,sheet.get_data())
+
 func surface_material(k:String,al:Color):
  var m=ShaderMaterial.new()
  if k=="Lamp":
   m.shader=preload("res://glass.gdshader")
   return m
- m.shader=SURFACE
  var kind=0
  var timber="timber"
  var wear=.21
@@ -229,6 +263,22 @@ func surface_material(k:String,al:Color):
  elif k in ["Buoy","Chalk"]:
   wear=.18
   smooth=.47
+ # Split once at creation. Only the cloth needs vertex animation and backlighting.
+ match kind:
+  1,2:
+   var pair:=wood_map(timber)
+   if pair:
+    m.shader=preload("res://salt_timber_pair.gdshader")
+    m.set_shader_parameter("arm",pair)
+   else:
+    m.shader=preload("res://salt_timber.gdshader")
+    m.set_shader_parameter("arm",tex(timber+"_arm.jpg"))
+    m.set_shader_parameter("relief",tex(timber+"_normal.jpg"))
+  3:m.shader=preload("res://salt_cord.gdshader")
+  4:m.shader=preload("res://salt_canvas.gdshader")
+  _:
+   m.shader=SURFACE
+   m.set_shader_parameter("relief",tex("oxide_normal.jpg"))
  if k=="Flame":m.set_shader_parameter("emit_power",8.)
  if k=="Led":m.set_shader_parameter("emit_power",1.33)
  m.set_shader_parameter("surface",kind)
@@ -237,8 +287,6 @@ func surface_material(k:String,al:Color):
  m.set_shader_parameter("shine",smooth)
  m.set_shader_parameter("patina",wear)
  m.set_shader_parameter("grain",tex(timber+"_albedo.jpg"))
- m.set_shader_parameter("arm",tex(timber+"_arm.jpg"))
- m.set_shader_parameter("relief",tex((timber if kind in [1,2] else "oxide")+"_normal.jpg"))
  m.set_shader_parameter("oxide",tex("oxide_albedo.jpg"))
  m.set_shader_parameter("strand",tex("cord.png"))
  m.set_shader_parameter("freckle",tex("surf.png"))
@@ -491,4 +539,3 @@ func self_check():
  if game_audio.stream.loop_mode!=AudioStreamWAV.LOOP_FORWARD:fails.append("audio loop")
  print("SCENE CHECK  ",fails,"  •  ",mats.size()," surfaces  /  ",rock_mats.size()," island surfaces")
  get_tree().quit(1 if fails.size() else 0)
-

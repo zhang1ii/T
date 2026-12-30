@@ -104,8 +104,7 @@ func dress_hull(game):
   "Ivory":"e1cc9e","Petrol":"12616a","Vermilion":"b84028",
   "Navy":"252c30","Bronze":"ce9345","Teak":"94502b","SeaGlass":"204557"
  }
- var textures={"grain":"timber_albedo.jpg","wood_n":"timber_normal.jpg",
-  "wood_arm":"timber_arm.jpg","oxide":"oxide_albedo.jpg","fleck":"surf.png"}
+ var textures={"grain":"timber_albedo.jpg","oxide":"oxide_albedo.jpg","fleck":"surf.png"}
  for part in hull.find_children("*","MeshInstance3D",true,false):
   if part.name=="Lens":continue
   if part.name in ["Windshield","SideWindows","RearWindows","DoorPane"]:
@@ -131,7 +130,19 @@ func dress_hull(game):
   var key=color+str(finish)+str(sheer)
   if not finishes.has(key):
    var paint=ShaderMaterial.new()
-   paint.shader=preload("res://tern.gdshader")
+   match finish:
+    1,2:
+     var pair=game.wood_map("timber")
+     if pair:
+      paint.shader=preload("res://tern_timber_pair.gdshader")
+      paint.set_shader_parameter("wood_arm",pair)
+     else:
+      paint.shader=preload("res://tern_timber.gdshader")
+      paint.set_shader_parameter("wood_arm",game.tex("timber_arm.jpg"))
+      paint.set_shader_parameter("wood_n",game.tex("timber_normal.jpg"))
+    3,4,5,10,11:paint.shader=preload("res://tern_hardware.gdshader")
+    9,12:paint.shader=preload("res://tern_canvas.gdshader")
+    _:paint.shader=preload("res://tern.gdshader")
    paint.set_shader_parameter("pigment",Color(swatches[color]))
    paint.set_shader_parameter("finish",finish)
    for map in textures:paint.set_shader_parameter(map,game.tex(textures[map]))

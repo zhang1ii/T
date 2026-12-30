@@ -153,7 +153,12 @@ func architectural(key,src):
  elif key in ["Bunting","PalmFlag","Hammock","Curtain","SailStitch","Kite","DropCloth","Sewn"]:mode=5
  if mode<0:return null
  var m=ShaderMaterial.new()
- m.shader=BUILDING
+ # Solid walls, timber and roofing never move or transmit light.
+ match mode:
+  0:m.shader=BUILDING
+  1:m.shader=preload("res://veranda_timber.gdshader")
+  2:m.shader=preload("res://veranda_iron.gdshader")
+  _:m.shader=preload("res://veranda_decor.gdshader")
  pbr(m,"shingles" if mode==1 else ("iron" if mode==2 else "paint"))
  m.set_shader_parameter("grain",g.tex("timber_albedo.jpg"))
  m.set_shader_parameter("raw",texture_of("shingles","color"))
@@ -165,4 +170,3 @@ func architectural(key,src):
  return m
 func sundown(evening):
  for m in glazing:m.set_shader_parameter("dusk",float(evening))
-

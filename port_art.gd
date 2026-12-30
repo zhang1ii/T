@@ -160,6 +160,7 @@ func setup(game):
  tower()
  add_child(people)
  people.assemble(self)
+ preload("res://pier_lighting.gd").configure(self)
  refresh()
  lights()
 func material(k,src):
@@ -178,7 +179,9 @@ func material(k,src):
   paint.shader=SHORE
   paint.set_shader_parameter("pigment",src.albedo_color)
   paint.set_shader_parameter("grain",g.tex("timber_albedo.jpg"))
-  paint.set_shader_parameter("detail",g.tex("timber_normal.jpg"))
+  # The normal map uses RG. Use the same texels as the timber on deck.
+  var detail=g.wood_map("timber")
+  paint.set_shader_parameter("detail",detail if detail else g.tex("timber_normal.jpg"))
   paint.set_shader_parameter("fleck",g.tex("surf.png"))
   paint.set_shader_parameter("iron",g.tex("oxide_albedo.jpg"))
   paint.set_shader_parameter("kind",code)

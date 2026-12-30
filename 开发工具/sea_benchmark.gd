@@ -8,6 +8,8 @@ extends SceneTree
 # with -- sandbox clear_mix or storm_mix and an output directory.
 # tide runs both focus cases in both weathers with audio mixed to Dummy.
 # tide_harbor runs the same comparison for camera pans and dusk.
+# wharf pairs the same forward berth view in daylight and after sunset.
+# wharf_switch warms up in daylight and includes the switch in frame 1.
 # Focus measures only mana and tern, keeping the frames.json schema and frame settings.
 # For uncapped diagnostics add --disable-vsync --max-fps 0 before --script and use a new folder.
 
@@ -17,6 +19,7 @@ const WARMUP := 90
 const SAMPLES := 300
 const CASES := ["spawn", "mana", "open", "far", "outer", "tern", "surf"]
 const HARBOR_CASES := ["mana_pan", "mana_dusk"]
+const WHARF_CASES := ["mana", "mana_dusk"]
 const FOCUS_CASES := ["mana", "tern"]
 const DISTANT := Vector2(12288., -4096.)
 var g
@@ -31,8 +34,8 @@ func _initialize() -> void:
 
 func run() -> void:
  var args := OS.get_cmdline_user_args()
- if args.size()!=3 or args[0]!="sandbox" or args[1] not in ["frames","shots","focus","harbor","clear_mix","storm_mix","tide","tide_harbor"] or not args[2].is_absolute_path():
-  push_error("Expected -- sandbox shots|frames|focus|harbor|clear_mix|storm_mix|tide|tide_harbor /absolute/output")
+ if args.size()!=3 or args[0]!="sandbox" or args[1] not in ["frames","shots","focus","harbor","clear_mix","storm_mix","tide","tide_harbor","wharf","wharf_switch"] or not args[2].is_absolute_path():
+  push_error("Expected -- sandbox shots|frames|focus|harbor|clear_mix|storm_mix|tide|tide_harbor|wharf|wharf_switch /absolute/output")
   quit(2)
   return
  if DisplayServer.get_name()=="headless" or RenderingServer.get_current_rendering_method()!="forward_plus":
@@ -42,11 +45,14 @@ func run() -> void:
  output=args[2]
  var cases: Array = FOCUS_CASES if args[1]=="focus" else CASES
  if args[1]=="harbor":cases=HARBOR_CASES
- var paired:=args[1] in ["tide","tide_harbor"]
+ var paired:=args[1] in ["tide","tide_harbor","wharf","wharf_switch"]
  if paired:
+  var lenses: Array = FOCUS_CASES if args[1]=="tide" else HARBOR_CASES
+  if args[1]=="wharf":lenses=WHARF_CASES
+  if args[1]=="wharf_switch":lenses=["mana_switch"]
   cases=[]
   for condition in ["clear","storm"]:
-   for lens in (FOCUS_CASES if args[1]=="tide" else HARBOR_CASES):
+   for lens in lenses:
     cases.append(lens+"_"+condition)
  mode="shots" if args[1]=="shots" else "frames"
  if DirAccess.make_dir_recursive_absolute(output)!=OK:
@@ -248,7 +254,7 @@ func measure(id:String) -> void:
  match id:
   "spawn":place(Vector2.ZERO,3.7)
   "mana":place(nav.BERTH[0],6.7,false,true)
-  "mana_pan","mana_dusk":
+  "mana_pan","mana_dusk","mana_switch":
    place(nav.BERTH[0],6.7,false,true)
    g.yaw=0.
    if id=="mana_dusk":g.voyage.sunset()
@@ -278,6 +284,7 @@ func measure(id:String) -> void:
  var stutters:=0
  var started:=Time.get_ticks_usec()
  var previous:=started
+ if id=="mana_switch":g.voyage.sunset()
  for i in SAMPLES:
   # A continuous look left and right from the moored raft. Cross sector
   # boundaries at normal speed without modifying the hull or the lens.
@@ -303,6 +310,10 @@ func measure(id:String) -> void:
   "initial":initial,"final":state(),
  }
  if root.size!=SIZE or draws<=0. or primitives<=0.:errors.append("Invalid render "+id)
+ if id=="mana_switch" or id=="mana_dusk":
+  if initial.dusk!=(id=="mana_dusk") or not g.evening or not g.lit:errors.append("Wrong lighting transition")
+  for fixture in g.site.lamp_points:
+   if not fixture.visible:errors.append("Dark fixture "+str(fixture.get_path()))
  if id=="surf" and g.surf.run.phase!=g.surf.run.Phase.RIDING:errors.append("Ride interrupted")
  if id in ["open","far","tern"] and not nav.cruise:errors.append("Drive interrupted "+id)
  print("FRAMES ",id," ",JSON.stringify(result))
