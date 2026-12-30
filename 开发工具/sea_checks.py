@@ -23,7 +23,7 @@ BASE = {
 }
 ADDED = {
     name: name.upper().replace("_", " ") + " "
-    for name in ("ocean_swell", "ocean_grid", "ocean_fold", "ocean_lod", "ocean_fields",
+    for name in ("ocean_swell", "ocean_grid", "ocean_fold", "ocean_lod", "ocean_fields", "ocean_columns", "water_pair",
                  "drift_navigation", "ocean_routes", "boat_motion", "boat_impact", "boat_wake", "boat_epoch",
                  "boat_camera", "boat_sight", "boat_scene", "boat_restore", "port_reflection", "surf_tricks", "surf_pose",
                  "surf_effects", "weather_system", "weather_fx", "ocean_audio")
@@ -47,7 +47,9 @@ def run_case(executable, name, marker, root, graphics, env):
         argv += ["--resolution", "1600x900"]
     else:
         argv.append("--headless")
-    if name in FIXED or name in {"sun", "seat"}:
+    if name == "water_pair":
+        argv += ["--fixed-fps", "60"]
+    elif name in FIXED or name in {"sun", "seat"}:
         argv += ["--fixed-fps", "30"]
     if name in BENCH_SHOTS:
         argv += ["--script", f"开发工具/{name}.gd"]
@@ -58,6 +60,8 @@ def run_case(executable, name, marker, root, graphics, env):
         argv += ["shots", str(folder)]
     elif name == "checks":
         argv += ["checks"]
+    elif name == "water_pair":
+        argv += ["logic"]
     elif name in {"tern", "cue", "ocean_audio"} or (graphics and name != "ocean_gpu"):
         argv.append(str(folder))
     started = time.monotonic()

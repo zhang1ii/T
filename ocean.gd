@@ -12,7 +12,17 @@ var raft := Node3D.new()
 var rocks:Node3D
 var rock_mats:={}
 var sky_mat := ShaderMaterial.new()
-var sea_mat := ShaderMaterial.new()
+# Always publish the same frame to both meshes, including writes made
+# between simulation ticks (weather, shots, late camera and wake updates).
+class WaterMaterials:
+ var pacific:=ShaderMaterial.new()
+ var reef:=ShaderMaterial.new()
+ func set_shader_parameter(key:StringName,value):
+  pacific.set_shader_parameter(key,value)
+  reef.set_shader_parameter(key,value)
+ func get_shader_parameter(key:StringName):
+  return pacific.get_shader_parameter(key)
+var sea_mat := WaterMaterials.new()
 var light := DirectionalLight3D.new()
 var env := Environment.new()
 var flame:MeshInstance3D
@@ -235,7 +245,8 @@ func surface_material(k:String,al:Color):
  return m
 
 func prepare_sea():
- sea_mat.shader=SEA
+ sea_mat.pacific.shader=SEA
+ sea_mat.reef.shader=preload("res://water_break.gdshader")
  sea_mat.set_shader_parameter("focus_map",tex("focusing.png"))
  sea_mat.set_shader_parameter("detail",tex("ripples.png"))
  sea_mat.set_shader_parameter("lather",tex("surf.png"))
@@ -248,7 +259,7 @@ func prepare_sea():
 func sea_piece(part:ArrayMesh)->MeshInstance3D:
  var piece:=MeshInstance3D.new()
  piece.mesh=part
- piece.material_override=sea_mat
+ piece.material_override=sea_mat.pacific
  # Pacific vertices shift vertically with the swell and horizon drop.
  var bounds:=part.get_aabb()
  bounds.position.y=-12.

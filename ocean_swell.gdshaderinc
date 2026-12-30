@@ -51,6 +51,19 @@ vec4 incoming_set(vec2 p,int i,out float set_weight){
  return vec4(amp*form,slope,wash);
 }
 
+// Constant indices keep both spectra in the uniform cache. Preserve
+// the phase and summation order used by probes, sheets and spray.
+void add_band(int i,vec2 p,float range,float weight,inout float y,inout vec2 slope,inout float crest){
+ vec4 w=waves[i];
+ float fade=i<3?smoothstep(26.,88.,range*w.z):smoothstep(49.,119.,range*w.z);
+ float amp=w.w*(weight*(1.-fade));
+ float phase=w.z*dot(p-wave_origin,w.xy)-motion[i].x*wave_time+motion[i].y;
+ float h=amp*sin(phase);
+ y+=h+w.z*(h*h-.5*amp*amp);
+ slope+=w.xy*(amp*w.z*cos(phase)*(1.+2.*w.z*h));
+ crest+=h*w.z;
+}
+
 float sea_field(vec2 p,float range,out vec2 slope,out float crest,out vec3 water_zone){
  vec3 z=sea_coast(p);
  float energy=z.x*(.078+.922*z.y)*(1.-.62*z.z);
@@ -64,15 +77,28 @@ float sea_field(vec2 p,float range,out vec2 slope,out float crest,out vec3 water
  slope=vec2(0.);
  crest=0.;
  water_zone=vec3(energy,0.,z.z);
- for(int i=0;i<15;i++){
-  vec4 w=waves[i];
-  float cut=1.-smoothstep(49.,119.,range*w.z);
-  float amp=w.w*(i<3?energy*(1.-smoothstep(26.,88.,range*w.z)):chop*cut);
-  float phase=w.z*dot(p-wave_origin,w.xy)-motion[i].x*wave_time+motion[i].y;
-  float h=amp*sin(phase);
-  y+=h+w.z*(h*h-.5*amp*amp);
-  slope+=w.xy*(amp*w.z*cos(phase)*(1.+2.*w.z*h));
-  crest+=h*w.z;
+ add_band(0,p,range,energy,y,slope,crest);
+ add_band(1,p,range,energy,y,slope,crest);
+ add_band(2,p,range,energy,y,slope,crest);
+ add_band(3,p,range,chop,y,slope,crest);
+ add_band(4,p,range,chop,y,slope,crest);
+ add_band(5,p,range,chop,y,slope,crest);
+ // Wavelengths descend. Each group is skipped only when all three
+ // bands have fully faded at this vertex.
+ if(range*waves[6].z<119.){
+  add_band(6,p,range,chop,y,slope,crest);
+  add_band(7,p,range,chop,y,slope,crest);
+  add_band(8,p,range,chop,y,slope,crest);
+ }
+ if(range*waves[9].z<119.){
+  add_band(9,p,range,chop,y,slope,crest);
+  add_band(10,p,range,chop,y,slope,crest);
+  add_band(11,p,range,chop,y,slope,crest);
+ }
+ if(range*waves[12].z<119.){
+  add_band(12,p,range,chop,y,slope,crest);
+  add_band(13,p,range,chop,y,slope,crest);
+  add_band(14,p,range,chop,y,slope,crest);
  }
  // A fold is returned to the pool at 690 m. The incoming packet can
  // reach 163 m beyond either end, so fade it before that hand-off.

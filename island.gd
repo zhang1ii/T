@@ -3,6 +3,9 @@ extends Node3D
 const LIB=preload("res://assets/island/library.glb")
 const PLAN=preload("res://assets/island/planting.gd")
 const FOLIAGE=preload("res://foliage.gdshader")
+const BLADE=preload("res://foliage_blade.gdshader")
+const TRAY=preload("res://foliage_tray.gdshader")
+const ROCK=preload("res://foliage_rock.gdshader")
 const SOLID=preload("res://foliage_solid.gdshader")
 const TERRAIN=preload("res://island_surface.gdshader")
 const NAME=["Arum","Calathea","Fern","Shrub","Bloom","TreeLeaf"]
@@ -23,21 +26,25 @@ func library_material(key):
  var blade=key in ["Frond","LeafGold","SandGrass"]
  var living=key in NAME or blade
  var alpha=key in NAME or key=="Tray"
- # Give opaque palms and rocks a discard-free depth pass.
- m.shader=FOLIAGE if alpha else SOLID
  var mode=0
  if key in ["Scarp","Crag"]:mode=3
  elif key=="Stone":mode=4
  elif key in ["Frond","LeafGold"]:mode=5
  elif key=="SandGrass":mode=6
+ # Opaque fronds, masked leaves and static surfaces need different depth paths.
+ if blade:m.shader=BLADE
+ elif key=="Tray":m.shader=TRAY
+ elif alpha:m.shader=FOLIAGE
+ elif mode in [3,4]:m.shader=ROCK
+ else:m.shader=SOLID
  if not blade:
   m.set_shader_parameter("diffuse_map",texture_of(key,"color"))
   m.set_shader_parameter("relief_map",texture_of(key,"normal"))
   m.set_shader_parameter("arm_map",texture_of(key,"arm"))
  if alpha:m.set_shader_parameter("cutout",texture_of(key,"cut"))
- m.set_shader_parameter("kind",mode)
- m.set_shader_parameter("leaves",living)
- m.set_shader_parameter("cells",g.tex("surf.png"))
+ if mode!=0:
+  m.set_shader_parameter("kind",mode)
+  m.set_shader_parameter("cells",g.tex("surf.png"))
  var dyes={"Frond":"759649","LeafGold":"ad7b39","SandGrass":"a9b15a","Tray":"b54c2c","Stone":"b6bfc1","Crag":"fff1d2","TreeLeaf":"efedca"}
  if key in dyes:m.set_shader_parameter("tint",Color(dyes[key]))
  if key in ["TreeLeaf","Shrub","Fern"]:m.set_shader_parameter("cutoff",.366)

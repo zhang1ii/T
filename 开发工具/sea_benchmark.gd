@@ -6,6 +6,8 @@ extends SceneTree
 # godot --resolution 1600x900 --script 开发工具/sea_benchmark.gd -- sandbox harbor /absolute/output
 # To measure the full soundscape without external playback use --audio-driver Dummy
 # with -- sandbox clear_mix or storm_mix and an output directory.
+# tide runs both focus cases in both weathers with audio mixed to Dummy.
+# tide_harbor runs the same comparison for camera pans and dusk.
 # Focus measures only mana and tern, keeping the frames.json schema and frame settings.
 # For uncapped diagnostics add --disable-vsync --max-fps 0 before --script and use a new folder.
 
@@ -29,8 +31,8 @@ func _initialize() -> void:
 
 func run() -> void:
  var args := OS.get_cmdline_user_args()
- if args.size()!=3 or args[0]!="sandbox" or args[1] not in ["frames","shots","focus","harbor","clear_mix","storm_mix"] or not args[2].is_absolute_path():
-  push_error("Expected -- sandbox shots|frames|focus|harbor|clear_mix|storm_mix /absolute/output")
+ if args.size()!=3 or args[0]!="sandbox" or args[1] not in ["frames","shots","focus","harbor","clear_mix","storm_mix","tide","tide_harbor"] or not args[2].is_absolute_path():
+  push_error("Expected -- sandbox shots|frames|focus|harbor|clear_mix|storm_mix|tide|tide_harbor /absolute/output")
   quit(2)
   return
  if DisplayServer.get_name()=="headless" or RenderingServer.get_current_rendering_method()!="forward_plus":
@@ -40,6 +42,12 @@ func run() -> void:
  output=args[2]
  var cases: Array = FOCUS_CASES if args[1]=="focus" else CASES
  if args[1]=="harbor":cases=HARBOR_CASES
+ var paired:=args[1] in ["tide","tide_harbor"]
+ if paired:
+  cases=[]
+  for condition in ["clear","storm"]:
+   for lens in (FOCUS_CASES if args[1]=="tide" else HARBOR_CASES):
+    cases.append(lens+"_"+condition)
  mode="shots" if args[1]=="shots" else "frames"
  if DirAccess.make_dir_recursive_absolute(output)!=OK:
   push_error("Cannot create "+output)
@@ -69,7 +77,7 @@ func run() -> void:
  # comparisons to clear weather without changing older reference projects.
  if "weather" in g and args[1] not in ["clear_mix","storm_mix"]:
   g.weather.select(g.weather.Mode.CLEAR,true)
- if args[1] in ["clear_mix","storm_mix"]:
+ if paired or args[1] in ["clear_mix","storm_mix"]:
   if AudioServer.get_driver_name()!="Dummy" or not "soundscape" in g:
    push_error("Mixed weather benchmarks require the soundscape and --audio-driver Dummy")
    await g.leave_scene(2)
@@ -79,14 +87,23 @@ func run() -> void:
   g.quiet=false
   g.soundscape.sync()
   setup.audio_driver=AudioServer.get_driver_name()
-  setup.weather=g.weather.label()
+  setup.weather="晴朗 / 雷暴" if paired else g.weather.label()
  print("SEA BENCH ",JSON.stringify(setup))
  if mode=="shots":
   await shots()
  else:
   setup.warmup=WARMUP
   setup.samples=SAMPLES
-  for id in cases:await measure(id)
+  for id in cases:
+   if paired:
+    var storm:bool=id.ends_with("_storm")
+    g.weather.select(g.weather.Mode.STORM if storm else g.weather.Mode.CLEAR,true)
+    var lens:String=id.trim_suffix("_storm").trim_suffix("_clear")
+    await measure(lens)
+    if results.has(lens):
+     results[id]=results[lens]
+     results.erase(lens)
+   else:await measure(id)
  if results.size()!=(shot_count() if mode=="shots" else cases.size()):errors.append("Incomplete run")
  var file:=FileAccess.open(output.path_join(mode+".json"),FileAccess.WRITE)
  if file:

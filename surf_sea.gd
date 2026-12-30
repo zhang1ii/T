@@ -8,6 +8,20 @@ const WIND_SAMPLES=65
 var spots=[]
 var sheets=[]
 var columns:Image
+# Same four floats as FORMAT_RGBAF. Fill the two rows in one buffer,
+# then publish the full texture after the last active channel is ready.
+var pixels:=PackedColorArray()
+class Layout:
+ var length:=0.
+ var speed:=0.
+ var travel:=PackedFloat64Array()
+ func prepare(spot:Break,step:float):
+  if length==spot.length and speed==spot.speed:return
+  length=spot.length
+  speed=spot.speed
+  travel.resize(Break.SAMPLES)
+  for j in Break.SAMPLES:travel[j]=spot.travel(j*step)
+var layouts:Array[Layout]=[]
 var profile:ImageTexture
 var spray=ShaderMaterial.new()
 var mist=[]
@@ -31,6 +45,9 @@ var reef_epoch:=-INF
 
 func _init():
  var size:=Break.NAMES.size()
+ pixels.resize(Break.SAMPLES*size)
+ pixels.fill(Color(0.,0.,0.,0.))
+ for i in size:layouts.append(Layout.new())
  assigned.resize(size)
  closest.resize(size)
  morphs.resize(size)
@@ -62,7 +79,13 @@ func setup(g):
  spray.set_shader_parameter("wave_profile",profile)
  spray.set_shader_parameter("lather",g.tex("surf.png"))
  spots=g.ocean.spots
- materials=[g.sea_mat,spray]
+ var reef_water:ShaderMaterial
+ if g.sea_mat is ShaderMaterial:
+  reef_water=g.sea_mat
+  materials=[reef_water,spray]
+ else:
+  reef_water=g.sea_mat.reef
+  materials=[g.sea_mat.pacific,reef_water,spray]
  # Pool two sheets with one independent profile row per visible reef.
  # Nearby copies of a template share LOD meshes and spray geometry.
  for i in Break.NAMES.size():
@@ -71,7 +94,7 @@ func setup(g):
   sheet.name="PointBreak%d"%i
   sheet.transform=Transform3D(reef.axes,g.nav.world(reef.at(reef.length*.5,0.)))
   sheet.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-  sheet.material_override=g.sea_mat
+  sheet.material_override=reef_water
   sheet.custom_aabb=AABB(Vector3(-23.,-5.,-reef.length*.5),Vector3(62.,32.,reef.length))
   add_child(sheet)
   sheet.set_instance_shader_parameter("break_index",i)
@@ -252,36 +275,77 @@ func update(center:Vector2):
   if distance>200. and absf(t-last_draw[i])<.066 and center.distance_squared_to(previous_center)<4.:continue
   refresh=true
   last_draw[i]=t
-  write_row(spot,p,t,i)
- if refresh:profile.update(columns)
+  write_row(spot,p,t,i,false)
+ if refresh:
+  _publish()
+  profile.update(columns)
  previous_time=t
  previous_center=center
 
-func write_row(spot:Break,p:Vector2,t:float,row:=-1):
+func _publish():
+ columns.set_data(Break.SAMPLES,Break.NAMES.size(),false,Image.FORMAT_RGBAF,pixels.to_byte_array())
+
+func write_row(spot:Break,p:Vector2,t:float,row:=-1,publish:=true):
  if row<0:row=spot.index
+ var dst:=row*Break.SAMPLES
  # Transition each odd column into its coarser neighbours before skipping
  # it. Delay that one write until its right neighbour is available, so the
  # blend never costs another evaluation of the moving crest.
  var step:=spot.length/(Break.SAMPLES-1.)
+ var layout:=layouts[row]
+ layout.prepare(spot,step)
+ var travel:=layout.travel
+ var first:Break.Crest
+ var second:Break.Crest
+ var period:=spot.period
  var previous:=Color()
  var last:=0
  var pending:=-1
  var weight:=0.
  var exact:=Color()
- for j in Break.SAMPLES:
+ # A column outside either axis of a band cannot lie inside its
+ # radius. Skip impossibilities before computing the exact distance.
+ var side:=absf(p.y)
+ var base:=1 if side<29. else (2 if side<68. else (4 if side<156. else 8))
+ for j in range(0,Break.SAMPLES,base):
   var s:=j*step
+  var along:=absf(s-p.x)
+  if j%8 and (along>=156. or (j%4 and (along>=68. or (j%2 and along>=29.)))):continue
   var distance:=Vector2(s-p.x,p.y).length()
   var stride:=1 if distance<29. else (2 if distance<68. else (4 if distance<156. else 8))
   if j%stride:continue
-  var w:=spot.sample(s,t)
+  # A render row does not use the crest velocity or identity. Contiguous
+  # samples usually share the same two crests. Resolve each pair once.
+  var local_time:=t-travel[j]
+  var id:=floori(local_time/period)
+  if not first or id!=first.id:
+   first=spot.crest(id)
+   second=spot.crest(id+1)
+  var left:=first.start+.21*sin(.038*s+first.bend)
+  var right:=second.start+.21*sin(.038*s+second.bend)
+  var a:=first
+  var b:=second
+  if local_time<left:
+   b=a
+   right=left
+   a=spot.crest(id-1)
+   left=a.offset(s)
+  elif local_time>right:
+   a=b
+   left=right
+   b=spot.crest(id+2)
+   right=b.offset(s)
+  var f:=inverse_lerp(left,right,local_time)
+  var wave:=Vector4(-f*64.,a.size,0.,0.) if f<.5 else Vector4((1.-f)*64.,b.size,0.,0.)
+  var w:=spot.section(s,t,wave)
   var far:=smoothstep(102.,263.,distance)
   var fade:=1.-smoothstep(475.,690.,distance)
   var column:=Color(w.x,w.y*fade*(1.-.73*far),w.z*(1.-far),w.w*(1.-far))
   if pending>=0:
    var blended:=exact.lerp(previous.lerp(column,.5),weight)
    for k in range(last+1,pending):
-    columns.set_pixel(k,row,previous.lerp(blended,float(k-last)/(pending-last)))
-   columns.set_pixel(pending,row,blended)
+    pixels[dst+k]=previous.lerp(blended,float(k-last)/(pending-last))
+   pixels[dst+pending]=blended
    previous=blended
    last=pending
    pending=-1
@@ -294,7 +358,8 @@ func write_row(spot:Break,p:Vector2,t:float,row:=-1):
     exact=column
     continue
   for k in range(last+1,j):
-   columns.set_pixel(k,row,previous.lerp(column,float(k-last)/(j-last)))
-  columns.set_pixel(j,row,column)
+   pixels[dst+k]=previous.lerp(column,float(k-last)/(j-last))
+  pixels[dst+j]=column
   previous=column
   last=j
+ if publish:_publish()
