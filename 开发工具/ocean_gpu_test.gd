@@ -16,11 +16,44 @@ uniform float clock;
 uniform vec2 probe_points[32];
 uniform float batch_stamp;
 void fragment(){
- float h=sea_base_height(probe_points[int(FRAGCOORD.x)]);
+ int x=int(FRAGCOORD.x);
+ vec2 p=probe_points[x];
+ float h=sea_base_height(p);
  // Store signed 1/64 m bins and their fractions in separate half-floats.
  // The blue channel distinguishes a fresh readback from the last batch.
  float scaled=h*64.;
  COLOR=vec4(.5+floor(scaled)/1024.,fract(scaled),batch_stamp,1.);
+ // The second row probes both sides of each distance cut. Force all
+ // fifteen bands through the reference loop, including the zero terms.
+ if(FRAGCOORD.y>1.){
+  int first=6+3*(x%3);
+  float r=(119.+(float(x/3)-5.)*.001)/waves[first].z;
+  vec2 slope;
+  float crest;
+  vec3 zone;
+  float y=sea_field(p,r,slope,crest,zone);
+  vec3 z=sea_coast(p);
+  float energy=z.x*(.078+.922*z.y)*(1.-.62*z.z);
+  float chop=.68+.32*z.x;
+  float wind=front_weight(p)*squall.w;
+  energy*=1.+.52*wind;
+  chop*=1.+.29*wind*(.36+.64*z.x);
+  vec2 ref_slope=vec2(0.);
+  float ref_crest=0.;
+  float ref_y=0.;
+  for(int i=0;i<15;i++){
+   add_band(i,p,r,i<3?energy:chop,ref_y,ref_slope,ref_crest);
+  }
+  float visibility=1.-smoothstep(380.,520.,r);
+  for(int i=0;i<set_count && visibility>0.;i++){
+   float w;
+   vec4 packet=incoming_set(p,i,w)*visibility;
+   ref_y+=packet.x;
+   ref_slope+=packet.yz;
+   ref_crest+=packet.x*.13;
+  }
+  COLOR=vec4(abs(y-ref_y),max(length(slope-ref_slope),abs(crest-ref_crest)),batch_stamp,1.);
+ }
 }
 """
 var ocean:=Ocean.new()
@@ -30,6 +63,7 @@ var view:=SubViewport.new()
 var samples:=0
 var max_error:=0.
 var square_error:=0.
+var max_cut_error:=0.
 var worst:=""
 
 func _initialize():
@@ -75,6 +109,14 @@ func finish(code:int):
  quit(code)
 
 func compare()->bool:
+ # Each group starts at its longest wavelength. A future reordering
+ # would make the first band an unsafe bound for the next two.
+ if ocean.waves.size()!=15:return false
+ for first in [6,9,12]:
+  for k in [first+1,first+2]:
+   if ocean.waves[k].z<ocean.waves[first].z:
+    push_error("Unordered wave group at %d"%first)
+    return false
  var south:Break=ocean.spots[0]
  var outer:Break=ocean.spots[1]
  var far:=Vector2(12288.,-4096.)
@@ -112,7 +154,7 @@ func compare()->bool:
   material.set_shader_parameter("squall",ocean.squall)
   if not await batch(data[0],data[1],data[2],float(i+1)/32.):return false
  if samples!=WIDTH*cases.size():return false
- print("OCEAN GPU %d samples, RMS %.6f m, max %.6f m %s"%[samples,sqrt(square_error/samples),max_error,worst])
+ print("OCEAN GPU %d samples, RMS %.6f m, max %.6f m %s, max band cutoff error %.8f"%[samples,sqrt(square_error/samples),max_error,worst,max_cut_error])
  if max_error>TOLERANCE:
   push_error("CPU and GPU base waterlines differ by more than %.3f m"%TOLERANCE)
   return false
@@ -137,6 +179,11 @@ func batch(label:String,center:Vector2,t:float,stamp:float)->bool:
   return false
  for j in WIDTH:
   var pixel:=image.get_pixel(j,0)
+  var cut:=image.get_pixel(j,1)
+  if cut.b!=stamp or not is_finite(cut.r+cut.g) or maxf(cut.r,cut.g)>.0001:
+   push_error("Invalid band cutoff at %s sample %d %s"%[label,j,cut])
+   return false
+  max_cut_error=maxf(max_cut_error,maxf(cut.r,cut.g))
   if pixel.b!=stamp:
    push_error("Stale or invalid ocean GPU sample for "+label)
    return false

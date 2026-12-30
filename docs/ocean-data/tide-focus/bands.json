@@ -1,0 +1,10 @@
+{
+  "ocean_gpu": {
+    "ok": true,
+    "exit_code": 0,
+    "seconds": 2.33,
+    "summary": "OCEAN GPU 800 samples, RMS 0.000004 m, max 0.000013 m at outer wash (281.6529, 93.20555) t=64.1000 CPU=0.368093 GPU=0.368080, max band cutoff error 0.00000274",
+    "diagnostics": [],
+    "screenshots": 0
+  }
+}

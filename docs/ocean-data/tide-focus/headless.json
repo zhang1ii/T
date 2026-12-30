@@ -1,0 +1,314 @@
+{
+  "checks": {
+    "ok": true,
+    "exit_code": 0,
+    "seconds": 3.31,
+    "summary": "SCENE CHECK  []  •  26 surfaces  /  5 island surfaces",
+    "diagnostics": [],
+    "screenshots": 0
+  },
+  "pilot": {
+    "ok": true,
+    "exit_code": 0,
+    "seconds": 0.3,
+    "summary": "ROUTES 27 checks, 0 issues",
+    "diagnostics": [],
+    "screenshots": 0
+  },
+  "offshore": {
+    "ok": true,
+    "exit_code": 0,
+    "seconds": 0.41,
+    "summary": "OFFSHORE 38 checks, 0 issues []",
+    "diagnostics": [],
+    "screenshots": 0
+  },
+  "fish_book": {
+    "ok": true,
+    "exit_code": 0,
+    "seconds": 0.17,
+    "summary": "FISH BOOK 23 checks, 0 issues []",
+    "diagnostics": [],
+    "screenshots": 0
+  },
+  "fish_fight": {
+    "ok": true,
+    "exit_code": 0,
+    "seconds": 0.18,
+    "summary": "FIGHT 36 cases, 0 issues []",
+    "diagnostics": [],
+    "screenshots": 0
+  },
+  "fish_model": {
+    "ok": true,
+    "exit_code": 0,
+    "seconds": 0.18,
+    "summary": "FISH RIG 173 checks, 0 issues []",
+    "diagnostics": [],
+    "screenshots": 0
+  },
+  "fishing": {
+    "ok": true,
+    "exit_code": 0,
+    "seconds": 7.88,
+    "summary": "FISHING 310 checks, 0 issues []",
+    "diagnostics": [],
+    "screenshots": 0
+  },
+  "story": {
+    "ok": true,
+    "exit_code": 0,
+    "seconds": 5.81,
+    "summary": "RESULT 93 passed 0 failed: []",
+    "diagnostics": [],
+    "screenshots": 0
+  },
+  "tern": {
+    "ok": true,
+    "exit_code": 0,
+    "seconds": 4.54,
+    "summary": "TERN 60 checks, 0 failures",
+    "diagnostics": [],
+    "screenshots": 0
+  },
+  "beach": {
+    "ok": true,
+    "exit_code": 0,
+    "seconds": 5.65,
+    "summary": "RESULT 0 problems, maximum step 0.06444614851523 []",
+    "diagnostics": [],
+    "screenshots": 0
+  },
+  "surf_motion": {
+    "ok": true,
+    "exit_code": 0,
+    "seconds": 2.27,
+    "summary": "SURF MOTION 2004 checks 0 issues []",
+    "diagnostics": [],
+    "screenshots": 0
+  },
+  "surf": {
+    "ok": true,
+    "exit_code": 0,
+    "seconds": 4.65,
+    "summary": "SURF RESULT 45 passed 0 failed []",
+    "diagnostics": [],
+    "screenshots": 0
+  },
+  "surf_port": {
+    "ok": true,
+    "exit_code": 0,
+    "seconds": 4.18,
+    "summary": "SURF PORT 38 passed 0 failed []",
+    "diagnostics": [],
+    "screenshots": 0
+  },
+  "surf_rig": {
+    "ok": true,
+    "exit_code": 0,
+    "seconds": 4.9,
+    "summary": "RIG RESULT 35 checks 0 issues []",
+    "diagnostics": [],
+    "screenshots": 0
+  },
+  "cue": {
+    "ok": true,
+    "exit_code": 0,
+    "seconds": 10.96,
+    "summary": "muted true",
+    "diagnostics": [],
+    "screenshots": 0
+  },
+  "ocean_swell": {
+    "ok": true,
+    "exit_code": 0,
+    "seconds": 2.74,
+    "summary": "OCEAN SWELL 173 checks, 0 failures",
+    "diagnostics": [],
+    "screenshots": 0
+  },
+  "ocean_grid": {
+    "ok": true,
+    "exit_code": 0,
+    "seconds": 4.46,
+    "summary": "OCEAN GRID 12 checks, 0 issues []",
+    "diagnostics": [],
+    "screenshots": 0
+  },
+  "ocean_fold": {
+    "ok": true,
+    "exit_code": 0,
+    "seconds": 0.29,
+    "summary": "OCEAN FOLD 47470 samples, RMS 0.04112827710821, max 0.17329777369472, away from fold 0.00000311984251, max slope 0.49548578538967",
+    "diagnostics": [],
+    "screenshots": 0
+  },
+  "ocean_lod": {
+    "ok": true,
+    "exit_code": 0,
+    "seconds": 0.28,
+    "summary": "OCEAN LOD 24 crossings, max lip change 0.000232533901 m",
+    "diagnostics": [],
+    "screenshots": 0
+  },
+  "ocean_fields": {
+    "ok": true,
+    "exit_code": 0,
+    "seconds": 0.28,
+    "summary": "OCEAN FIELDS 93 checks, 0 issues []",
+    "diagnostics": [],
+    "screenshots": 0
+  },
+  "ocean_columns": {
+    "ok": true,
+    "exit_code": 0,
+    "seconds": 0.4,
+    "summary": "OCEAN COLUMNS 144 rows, 147600 columns, 0 failures",
+    "diagnostics": [],
+    "screenshots": 0
+  },
+  "water_pair": {
+    "ok": true,
+    "exit_code": 0,
+    "seconds": 7.11,
+    "summary": "WATER PAIR 1475 uniform comparisons",
+    "diagnostics": [],
+    "screenshots": 0
+  },
+  "drift_navigation": {
+    "ok": true,
+    "exit_code": 0,
+    "seconds": 1.74,
+    "summary": "DRIFT NAVIGATION 206 checks, 0 issues []",
+    "diagnostics": [],
+    "screenshots": 0
+  },
+  "ocean_routes": {
+    "ok": true,
+    "exit_code": 0,
+    "seconds": 17.53,
+    "summary": "OCEAN ROUTES 98 routes, 0 failures 0 bumps, peak drift 8.10665893554688 m/s peak yaw 0.16990506392921 rad/s impact 1.0 total 3553.63333333324s simulated",
+    "diagnostics": [],
+    "screenshots": 0
+  },
+  "boat_motion": {
+    "ok": true,
+    "exit_code": 0,
+    "seconds": 6.54,
+    "summary": "BOAT MOTION 74 checks, 0 issues []",
+    "diagnostics": [],
+    "screenshots": 0
+  },
+  "boat_impact": {
+    "ok": true,
+    "exit_code": 0,
+    "seconds": 2.99,
+    "summary": "BOAT IMPACT 34 runs, 0 issues []",
+    "diagnostics": [],
+    "screenshots": 0
+  },
+  "boat_wake": {
+    "ok": true,
+    "exit_code": 0,
+    "seconds": 0.75,
+    "summary": "BOAT WAKE 24 checks 0 failures",
+    "diagnostics": [],
+    "screenshots": 0
+  },
+  "boat_epoch": {
+    "ok": true,
+    "exit_code": 0,
+    "seconds": 2.43,
+    "summary": "BOAT EPOCH 102 checks 0 failures max knot us 3.81475159372258 max drop us 3.81475159372258",
+    "diagnostics": [],
+    "screenshots": 0
+  },
+  "boat_camera": {
+    "ok": true,
+    "exit_code": 0,
+    "seconds": 7.4,
+    "summary": "BOAT CAMERA 53 checks, 0 failures []",
+    "diagnostics": [],
+    "screenshots": 0
+  },
+  "boat_sight": {
+    "ok": true,
+    "exit_code": 0,
+    "seconds": 21.16,
+    "summary": "BOAT SIGHT 84 checks, 0 failures []",
+    "diagnostics": [],
+    "screenshots": 0
+  },
+  "boat_scene": {
+    "ok": true,
+    "exit_code": 0,
+    "seconds": 3.92,
+    "summary": "BOAT SCENE 67 checks, 0 failures []",
+    "diagnostics": [],
+    "screenshots": 0
+  },
+  "boat_restore": {
+    "ok": true,
+    "exit_code": 0,
+    "seconds": 6.07,
+    "summary": "BOAT RESTORE 38 checks, 0 failures []",
+    "diagnostics": [],
+    "screenshots": 0
+  },
+  "port_reflection": {
+    "ok": true,
+    "exit_code": 0,
+    "seconds": 3.23,
+    "summary": "PORT REFLECTION 12 checks, 0 failures []",
+    "diagnostics": [],
+    "screenshots": 0
+  },
+  "surf_tricks": {
+    "ok": true,
+    "exit_code": 0,
+    "seconds": 0.97,
+    "summary": "SURF TRICKS 2994 checks 0 issues []",
+    "diagnostics": [],
+    "screenshots": 0
+  },
+  "surf_pose": {
+    "ok": true,
+    "exit_code": 0,
+    "seconds": 3.56,
+    "summary": "SURF POSE 13 checks, 0 issues [] touch frames 17 mean error 0.00856929965456 grip frames 19 foot drift 0.00000033194823 knee height 0.20685306191444 hip step 0.08500003069639 angle 30.557781403206",
+    "diagnostics": [],
+    "screenshots": 0
+  },
+  "surf_effects": {
+    "ok": true,
+    "exit_code": 0,
+    "seconds": 0.28,
+    "summary": "SURF EFFECTS 24 checks 0 failures",
+    "diagnostics": [],
+    "screenshots": 0
+  },
+  "weather_system": {
+    "ok": true,
+    "exit_code": 0,
+    "seconds": 3.46,
+    "summary": "WEATHER SYSTEM 210 checks, 0 failures []",
+    "diagnostics": [],
+    "screenshots": 0
+  },
+  "weather_fx": {
+    "ok": true,
+    "exit_code": 0,
+    "seconds": 0.19,
+    "summary": "WEATHER FX 23 checks, 0 failures []",
+    "diagnostics": [],
+    "screenshots": 0
+  },
+  "ocean_audio": {
+    "ok": true,
+    "exit_code": 0,
+    "seconds": 5.78,
+    "summary": "OCEAN AUDIO 46 checks, 0 failures []",
+    "diagnostics": [],
+    "screenshots": 0
+  }
+}

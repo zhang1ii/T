@@ -1,0 +1,58 @@
+{
+  "ocean_gpu": {
+    "ok": true,
+    "exit_code": 0,
+    "seconds": 2.32,
+    "summary": "OCEAN GPU 800 samples, RMS 0.000004 m, max 0.000013 m at outer wash (281.6529, 93.20555) t=64.1000 CPU=0.368093 GPU=0.368080",
+    "diagnostics": [],
+    "screenshots": 0
+  },
+  "boat_scene": {
+    "ok": true,
+    "exit_code": 0,
+    "seconds": 17.28,
+    "summary": "BOAT SCENE 77 checks, 0 failures []",
+    "diagnostics": [],
+    "screenshots": 10
+  },
+  "boat_occlusion": {
+    "ok": true,
+    "exit_code": 0,
+    "seconds": 28.72,
+    "summary": "SEA shots 30 cases, 0 failures []",
+    "diagnostics": [],
+    "screenshots": 30
+  },
+  "weather_views": {
+    "ok": true,
+    "exit_code": 0,
+    "seconds": 25.21,
+    "summary": "SEA shots 28 cases, 0 failures []",
+    "diagnostics": [],
+    "screenshots": 28
+  },
+  "surf_tricks_views": {
+    "ok": true,
+    "exit_code": 0,
+    "seconds": 27.39,
+    "summary": "SEA shots 24 cases, 0 failures []",
+    "diagnostics": [],
+    "screenshots": 24
+  },
+  "ocean_gust": {
+    "ok": true,
+    "exit_code": 0,
+    "seconds": 7.09,
+    "summary": "SEA shots 3 cases, 0 failures []",
+    "diagnostics": [],
+    "screenshots": 3
+  },
+  "sun": {
+    "ok": true,
+    "exit_code": 0,
+    "seconds": 11.13,
+    "summary": "image sea72  0 ",
+    "diagnostics": [],
+    "screenshots": 9
+  }
+}
